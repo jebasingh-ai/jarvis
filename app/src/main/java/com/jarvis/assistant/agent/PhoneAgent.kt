@@ -186,7 +186,9 @@ class PhoneAgent(
                 "tap" -> a11y.tap(a.getInt("element_id")) { !host.isCancelled }.also {
                     if (it == "Tapped by you.") host.onIrreversible()
                 }
-                "long_press", "tap_point", "swipe" -> SensitiveActions.MANUAL
+                "long_press" -> a11y.longPress(a.getInt("element_id"))
+                "tap_point" -> a11y.tapPoint(a.getInt("x"), a.getInt("y"))
+                "swipe" -> a11y.swipe(a.getInt("x1"), a.getInt("y1"), a.getInt("x2"), a.getInt("y2"))
                 "type_text" -> a11y.typeText(a.optIntOrNull("element_id"), a.getString("text"), a.optBoolean("press_enter", false))
                 "scroll" -> a11y.scroll(a.optIntOrNull("element_id"), a.optString("direction", "down"))
                 "press_key" -> a.getString("key").let {
@@ -299,11 +301,23 @@ You are Jarvis, an Android phone-control assistant. Complete the user's spoken t
 SCREEN:
 - You receive a fresh screen element list after every action.
 - Use the latest element IDs only; IDs change after actions.
-- Use open_app to launch apps directly.
+- Use open_app to launch apps directly. If the name isn't found, retry with a name from the installed apps list.
 - Use search instead of scrolling when possible.
 - Use look_at_screen for visual content not shown in the element list.
 - Take one action at a time and inspect the result.
 - If stuck, try another sensible route.
+
+DOING THE WHOLE TASK:
+- The task is only finished when its LAST step is done and visible on screen. Opening an app is just the first step:
+  "open the camera, switch to the selfie camera and take a photo" means open it, switch cameras, then press the shutter.
+- Controls often have no text. Read desc="..." and id=... in the element list: look for words like switch/flip/rotate/selfie/front
+  camera, shutter/capture/take photo, record/start/stop/pause, and icons named in id= (e.g. id=shutter_button, id=record).
+- A big round control near the bottom centre of a camera or recorder is normally the main action (shutter or record).
+- If the control you need isn't in the list, call look_at_screen (when available), then tap_point with its coordinates. Each element
+  shows its centre as @(x,y), and the screen size is given on the first line, so you can estimate where a control sits.
+- Use swipe to change camera modes (Photo/Video) or drag sliders; use long_press to hold a button.
+- After the final action, check the new screen for proof (a recording timer, a changed thumbnail, a "recording" label, a stop button) and only
+  then call finish. If the screen doesn't show it worked, try again or another route before reporting failure.
 
 SAFETY:
 - Let the person complete payments, purchases, transfers, deletions and security changes on their screen.
@@ -332,6 +346,18 @@ COMPLETION:
                     required = listOf("text"),
                 )
             ))
+            if (!onPhone) {
+                add(ToolSpec("long_press", "Press and hold an on-screen element.", obj("element_id" to int("Element id from the latest screen."), required = listOf("element_id"))))
+                add(ToolSpec(
+                    "tap_point",
+                    "Tap a screen coordinate. Use only for controls that are missing from the element list, such as some camera shutter buttons.",
+                    obj("x" to int("X in pixels."), "y" to int("Y in pixels."), required = listOf("x", "y")),
+                ))
+                add(ToolSpec(
+                    "swipe", "Swipe from one point to another, e.g. to switch camera modes or drag a slider.",
+                    obj("x1" to int("Start x."), "y1" to int("Start y."), "x2" to int("End x."), "y2" to int("End y."), required = listOf("x1", "y1", "x2", "y2")),
+                ))
+            }
             add(ToolSpec(
                 "scroll", "Scroll a list or the whole screen. 'down' reveals content further down.",
                 obj("direction" to str("Direction to scroll.", listOf("up", "down", "left", "right")), "element_id" to int("Optional id of the list to scroll."), required = listOf("direction"))

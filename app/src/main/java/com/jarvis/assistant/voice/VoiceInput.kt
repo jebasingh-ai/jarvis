@@ -31,8 +31,12 @@ object WakeModel {
     const val DECODER = "decoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx"
     const val JOINER = "joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx"
     val KEEP_FILES = setOf(ENCODER, DECODER, JOINER, "tokens.txt")
-    /** BPE tokens from the model's bpe.model, with per-keyword boost (:) and threshold (#). Tuned: 18/18 hits, 0/60 false alarms. */
-    const val KEYWORDS = "▁HE Y ▁JA R VI S :2.0 #0.1 @HEY_JARVIS\n▁JA R VI S :2.0 #0.15 @JARVIS\n"
+    /**
+     * BPE tokens from the model's bpe.model, with per-keyword boost (:) and threshold (#). Several spellings of
+     * "Jarvis" ("JA R VI S", "JA R VE S"...) so accents match; lower thresholds than the first version, which
+     * only caught clear, studio-like pronunciation. The transcription fallback in [VoiceInput] covers the rest.
+     */
+    const val KEYWORDS = "▁JA R VI S :3.0 #0.08 @JARVIS\n▁HE Y ▁JA R VI S :3.0 #0.05 @HEY_JARVIS\n▁HA Y ▁JA R VI S :3.0 #0.05 @HEY_JARVIS\n▁HI ▁JA R VI S :3.0 #0.05 @HEY_JARVIS\n▁JA R V I S :3.0 #0.08 @JARVIS\n▁HE Y ▁JA R V I S :3.0 #0.05 @HEY_JARVIS\n▁HA Y ▁JA R V I S :3.0 #0.05 @HEY_JARVIS\n▁HI ▁JA R V I S :3.0 #0.05 @HEY_JARVIS\n▁JA R VI Z :3.0 #0.08 @JARVIS\n▁HE Y ▁JA R VI Z :3.0 #0.05 @HEY_JARVIS\n▁HA Y ▁JA R VI Z :3.0 #0.05 @HEY_JARVIS\n▁HI ▁JA R VI Z :3.0 #0.05 @HEY_JARVIS\n▁JA R VE S :3.0 #0.08 @JARVIS\n▁HE Y ▁JA R VE S :3.0 #0.05 @HEY_JARVIS\n▁HA Y ▁JA R VE S :3.0 #0.05 @HEY_JARVIS\n▁HI ▁JA R VE S :3.0 #0.05 @HEY_JARVIS\n▁JE R VI S :3.0 #0.08 @JARVIS\n▁HE Y ▁JE R VI S :3.0 #0.05 @HEY_JARVIS\n▁HA Y ▁JE R VI S :3.0 #0.05 @HEY_JARVIS\n▁HI ▁JE R VI S :3.0 #0.05 @HEY_JARVIS\n▁JA R ▁VI S :3.0 #0.08 @JARVIS\n▁HE Y ▁JA R ▁VI S :3.0 #0.05 @HEY_JARVIS\n▁HA Y ▁JA R ▁VI S :3.0 #0.05 @HEY_JARVIS\n▁HI ▁JA R ▁VI S :3.0 #0.05 @HEY_JARVIS\n"
     /** Listened for while Jarvis speaks: "stop" cuts it off even when the words are drowned by its own voice. */
     const val STOP_KEYWORD = "▁ST O P :2.0 #0.15 @STOP"
     fun dir(context: Context) = File(context.filesDir, "kws")
@@ -85,6 +89,13 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
     private var capturedPhrase = ""
 
     @Volatile var wakeEnabled = true
+
+    /**
+     * Second wake-word detector for voices and accents the small keyword model misses: while someone is
+     * talking, the speech recogniser transcribes it and a fuzzy match on "Jarvis" wakes the assistant.
+     * Costs nothing while the room is quiet (it only runs on speech).
+     */
+    @Volatile var asrWakeFallback = true
 
     /** Use the phone's echo cancellation so the user can talk over Jarvis. Applies when the microphone next opens. */
     @Volatile var echoCancellation = true
@@ -183,8 +194,8 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
                                 numThreads = 1,
                             ),
                             keywordsFile = File(dir, "jarvis_keywords.txt").absolutePath,
-                            keywordsScore = 2.0f,
-                            keywordsThreshold = 0.1f,
+                            keywordsScore = 3.0f,
+                            keywordsThreshold = 0.05f,
                         ),
                     )
                 } catch (e: Throwable) { // native errors included: report, never crash
@@ -347,6 +358,9 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
         }
         var record: AudioRecord? = null
         var wakeStream: OnlineStream? = null
+        var wakeAsr: OnlineStream? = null   // transcribes speech while idle, to catch "Jarvis" the keyword model missed
+        var asrHang = 0                      // reads left to keep transcribing after the last loud one
+        var asrReads = 0                     // length of the current transcription, in reads
         var streamPhrase = ""
         var echoCanceller: AcousticEchoCanceler? = null
         try {
@@ -453,6 +467,43 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
                         }
                     }
                 }
+
+                // Fallback: transcribe speech and look for "Jarvis" in the first few words.
+                val asr = recognizer
+                if (asr != null && asrWakeFallback && wakeEnabled && customWakePhrase.isEmpty() &&
+                    speakingWords == null && !capturing) {
+                    if (level > maxOf(MIN_SPEECH_LEVEL, noiseFloor * gain * 3)) asrHang = ASR_WAKE_HANG_READS
+                    if (asrHang > 0) {
+                        asrHang--
+                        var fresh = false
+                        val stream = wakeAsr ?: asr.createStream().also { wakeAsr = it; asrReads = 0; fresh = true }
+                        // A new transcription starts with the last moment of audio, so the first syllable isn't lost.
+                        if (fresh) recent.forEach { stream.acceptWaveform(it, SAMPLE_RATE) } else stream.acceptWaveform(samples, SAMPLE_RATE)
+                        asrReads++
+                        while (asr.isReady(stream)) asr.decode(stream)
+                        val heard = asr.getResult(stream).text
+                        if (heardWakeWord(heard)) {
+                            Log.i(TAG, "wake word heard by transcription: \"$heard\"")
+                            stream.release(); wakeAsr = null; asrHang = 0
+                            wakeStream?.release(); wakeStream = null // restart the keyword spotter on fresh audio
+                            synchronized(lock) {
+                                afterWake.clear()
+                                capturedPhrase = ""
+                                afterWake.addAll(recent)
+                                capturing = true
+                            }
+                            recent.clear()
+                            speechSinceWake = false
+                            main.post { onWake() }
+                        } else if (asrReads > ASR_WAKE_MAX_READS) {
+                            stream.release(); wakeAsr = null; asrHang = 0 // long speech with no wake word: start over
+                        }
+                    } else if (wakeAsr != null) {
+                        wakeAsr?.release(); wakeAsr = null
+                    }
+                } else if (wakeAsr != null) {
+                    wakeAsr?.release(); wakeAsr = null; asrHang = 0
+                }
             }
         } catch (e: Throwable) {
             Log.e(TAG, "microphone loop failed", e)
@@ -464,6 +515,7 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
             record?.release()
             echoCanceller?.release()
             wakeStream?.release()
+            wakeAsr?.release()
             echoStream?.release(); echoStream = null; echoFor = null
             stopStream?.release(); stopStream = null
         }
@@ -565,12 +617,27 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
         const val SAMPLE_RATE = 16000
         private const val END_OF_SPEECH_MS = 1300L
         private const val MAX_READ_ERRORS = 10
+        private const val ASR_WAKE_HANG_READS = 10   // keep transcribing 1 s after the last loud 100 ms read
+        private const val ASR_WAKE_MAX_READS = 60    // ...and give up on an utterance after 6 s
         private const val ECHO_HOLD_MS = 1200L
         private const val SILENT_READS = 50          // 5 s of exact zeros = the microphone is blocked
         private const val MAX_BLOCKED_RESTARTS = 2   // after that, assume the phone really outputs digital silence
 
         /** Words that mean "be quiet" when said over Jarvis. */
         val STOP_WORDS = setOf("stop", "wait", "cancel", "quiet", "enough", "pause", "hold", "shush")
+
+        /** How accents and noisy audio often come out when the speech recogniser hears "Jarvis". */
+        private val JARVIS_SOUNDALIKES = setOf("jarvis", "jarvas", "jarvus", "jarves", "jervis", "harvis", "garvis", "charvis",
+            "jarvice", "jarviz", "javis", "jarvi", "yarvis", "darvis", "jarvish")
+
+        /** Whether one of the first few words of [text] is "Jarvis", spelled however the recogniser spelled it. */
+        fun heardWakeWord(text: String): Boolean {
+            val w = words(text).take(4)
+            fun jarvis(x: String) = x in JARVIS_SOUNDALIKES || (x.length >= 5 && editDistance(x, "jarvis") <= 1)
+            return w.indices.any { i ->
+                jarvis(w[i]) || (i + 1 < w.size && jarvis(w[i] + w[i + 1])) // "jar vis"
+            }
+        }
 
         /** Lower-case words, letters and apostrophes only. */
         fun words(text: String): List<String> =

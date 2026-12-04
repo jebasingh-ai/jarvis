@@ -1,6 +1,9 @@
 package com.jarvis.assistant.accessibility
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.graphics.Path
+import android.graphics.Rect
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -111,13 +114,77 @@ class JarvisAccessibilityService : AccessibilityService() {
 
     fun tap(id: Int, canAct: () -> Boolean): String {
         val node = element(id)
-        val label = node.text?.toString()?.ifBlank { null } ?: node.contentDescription?.toString().orEmpty()
+        val label = labelOf(node)
         if (!canAct()) return "Task stopped."
         if (node.isEditable) {
             return if (node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)) "Tapped text field." else "Could not focus field."
         }
-        if (!SensitiveActions.canNavigate(label, false) || !node.isClickable) return waitForUserTap(node, label, canAct)
-        return if (node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) "Tapped control." else "Tap failed."
+        // Sending, paying, deleting and similar: the person makes the final tap themselves.
+        if (SensitiveActions.needsConfirmation(label) || idLooksSensitive(node)) return waitForUserTap(node, label, canAct)
+        // Everything else (camera shutter, record button, tabs, toggles...) is tapped directly.
+        var target: AccessibilityNodeInfo? = node
+        while (target != null && !target.isClickable) target = target.parent
+        if (target != null && target.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return "Tapped control."
+        // Custom views (camera shutters, canvas-drawn buttons) ignore ACTION_CLICK: tap the spot instead.
+        val b = Rect().also { node.getBoundsInScreen(it) }
+        return if (gestureTap(b.centerX().toFloat(), b.centerY().toFloat(), 50)) "Tapped control." else "Tap failed."
+    }
+
+    private fun labelOf(node: AccessibilityNodeInfo): String =
+        node.text?.toString()?.ifBlank { null } ?: node.contentDescription?.toString().orEmpty()
+
+    private fun idLooksSensitive(node: AccessibilityNodeInfo): Boolean =
+        node.viewIdResourceName?.substringAfter(":id/")?.lowercase()?.let { SENSITIVE_ID.containsMatchIn(it) } == true
+
+    /** Long-press an element (for example, hold a button or open a context menu). */
+    fun longPress(id: Int): String {
+        val node = element(id)
+        if (SensitiveActions.needsConfirmation(labelOf(node)) || idLooksSensitive(node)) return SensitiveActions.MANUAL
+        var target: AccessibilityNodeInfo? = node
+        while (target != null && !target.isLongClickable) target = target.parent
+        if (target != null && target.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK)) return "Long-pressed control."
+        val b = Rect().also { node.getBoundsInScreen(it) }
+        return if (gestureTap(b.centerX().toFloat(), b.centerY().toFloat(), 700)) "Long-pressed control." else "Long press failed."
+    }
+
+    /** Tap a screen coordinate, for controls that are not in the element list (some camera shutters, game-style UIs). */
+    fun tapPoint(x: Int, y: Int): String {
+        requireUnlocked()
+        val m = resources.displayMetrics
+        if (x !in 0 until m.widthPixels || y !in 0 until m.heightPixels) return "That point is off the screen (${m.widthPixels}x${m.heightPixels})."
+        // Don't let a coordinate tap get around the confirmation for Send, Pay, Delete and the like.
+        val under = snapshot?.elements?.values?.firstOrNull { n ->
+            Rect().also { n.getBoundsInScreen(it) }.contains(x, y) && (SensitiveActions.needsConfirmation(labelOf(n)) || idLooksSensitive(n))
+        }
+        if (under != null) return SensitiveActions.MANUAL
+        return if (gestureTap(x.toFloat(), y.toFloat(), 50)) "Tapped point ($x,$y)." else "Tap failed."
+    }
+
+    /** Swipe between two points, e.g. to switch camera modes or pull a slider. */
+    fun swipe(x1: Int, y1: Int, x2: Int, y2: Int, durationMs: Long = 350): String {
+        requireUnlocked()
+        val m = resources.displayMetrics
+        fun ok(x: Int, y: Int) = x in 0 until m.widthPixels && y in 0 until m.heightPixels
+        if (!ok(x1, y1) || !ok(x2, y2)) return "A swipe point is off the screen (${m.widthPixels}x${m.heightPixels})."
+        val path = Path().apply { moveTo(x1.toFloat(), y1.toFloat()); lineTo(x2.toFloat(), y2.toFloat()) }
+        return if (dispatch(path, durationMs.coerceIn(100, 1500))) "Swiped." else "Swipe failed."
+    }
+
+    private fun gestureTap(x: Float, y: Float, durationMs: Long): Boolean =
+        dispatch(Path().apply { moveTo(x, y) }, durationMs)
+
+    /** Performs a gesture and waits for it to finish. Must not be called on the main thread. */
+    private fun dispatch(path: Path, durationMs: Long): Boolean {
+        val latch = CountDownLatch(1)
+        var done = false
+        val gesture = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, durationMs)).build()
+        val accepted = dispatchGesture(gesture, object : GestureResultCallback() {
+            override fun onCompleted(g: GestureDescription?) { done = true; latch.countDown() }
+            override fun onCancelled(g: GestureDescription?) { latch.countDown() }
+        }, null)
+        if (!accepted) return false
+        latch.await(durationMs + 2000, TimeUnit.MILLISECONDS)
+        return done
     }
 
     /** The person performs the final click. A matching event resumes observation exactly once. */
@@ -203,9 +270,17 @@ class JarvisAccessibilityService : AccessibilityService() {
             .map { it.loadLabel(pm).toString() to it.activityInfo.packageName }
             .distinctBy { it.second }
         val q = name.trim().lowercase()
-        val match = apps.firstOrNull { it.first.lowercase() == q || it.second.lowercase() == q }
+        // Same matcher the voice shortcuts use: well-known names ("voice recorder", "selfie camera"), spelling slips, sound-alikes.
+        val entries = apps.map { com.jarvis.assistant.router.AppEntry(it.first, it.second) }
+        val smart = com.jarvis.assistant.router.AppMatcher.match(name, entries).app?.let { hit -> apps.firstOrNull { it.second == hit.packageName } }
+        // Last resort: share a meaningful word with the label ("voice recording app" -> "Recorder", "Voice Memos").
+        val words = q.split(Regex("[^a-z0-9]+")).filter { it.length >= 5 }.map { it.removeSuffix("ing").removeSuffix("er") }
+        val byWord = words.firstNotNullOfOrNull { w -> apps.firstOrNull { it.first.lowercase().contains(w) } }
+        val match = smart
+            ?: apps.firstOrNull { it.first.lowercase() == q || it.second.lowercase() == q }
             ?: apps.firstOrNull { it.first.lowercase().startsWith(q) }
             ?: apps.firstOrNull { it.first.lowercase().contains(q) || q.contains(it.first.lowercase()) }
+            ?: byWord
             ?: return "No installed app matches '$name'. Installed apps include: " +
                 apps.map { it.first }.sorted().take(80).joinToString(", ")
         val intent = pm.getLaunchIntentForPackage(match.second)
@@ -262,6 +337,8 @@ class JarvisAccessibilityService : AccessibilityService() {
     }
 
     companion object {
+        /** View ids of controls that send, pay or delete: the person taps these themselves. */
+        private val SENSITIVE_ID = Regex("(^|_)(send|pay|payment|purchase|buy|checkout|delete|remove_account|submit|place_order|transfer|confirm_pay)(_|$)")
         @Volatile var instance: JarvisAccessibilityService? = null
             private set
     }

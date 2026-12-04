@@ -31,7 +31,11 @@ object AppMatcher {
         listOf("maps", "google maps", "map") to listOf("com.google.android.apps.maps"),
         listOf("photos", "google photos") to listOf("com.google.android.apps.photos"),
         listOf("gallery") to listOf("com.coloros.gallery3d", "com.oplus.gallery", "com.google.android.apps.photos", "com.android.gallery3d"),
-        listOf("camera") to listOf("com.oplus.camera", "com.android.camera", "com.android.camera2", "com.google.android.GoogleCamera"),
+        listOf("camera", "selfie camera", "front camera") to listOf("com.oplus.camera", "com.sec.android.app.camera", "com.android.camera", "com.android.camera2", "com.google.android.GoogleCamera", "com.motorola.camera3", "com.vivo.camera", "com.oneplus.camera"),
+        listOf("voice recorder", "recorder", "sound recorder", "voice recording", "voice recording app", "audio recorder", "voice memo", "voice memos", "voice notes", "dictaphone", "recording") to listOf(
+            "com.google.android.apps.recorder", "com.sec.android.app.voicenote", "com.coloros.soundrecorder", "com.oplus.soundrecorder",
+            "com.android.soundrecorder", "com.miui.soundrecorder", "com.vivo.soundrecorder", "com.bbk.soundrecorder", "com.oneplus.soundrecorder",
+            "com.motorola.soundrecorder", "com.nothing.soundrecorder", "com.realme.soundrecorder"),
         listOf("settings", "setting") to listOf("com.android.settings"),
         listOf("phone", "dialer", "dial pad", "call") to listOf("com.google.android.dialer", "com.android.dialer", "com.oplus.dialer", "com.android.contacts"),
         listOf("contacts", "contact") to listOf("com.google.android.contacts", "com.android.contacts"),

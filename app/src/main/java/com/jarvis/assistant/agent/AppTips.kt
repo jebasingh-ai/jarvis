@@ -52,8 +52,25 @@ class AppTips(userText: String, private val labelOf: (String) -> String?) {
             "Use the search field at the top (\"Search settings\") instead of scrolling through menus.",
         )
 
+        private val CAMERA = listOf(
+            "Switching to the selfie camera: tap the flip / rotate / switch-camera icon (often a circular-arrows icon near the shutter or top corner; its desc may say \"Switch camera\", \"Flip\" or \"Selfie\"). Check the screen after: the front camera is active when the viewfinder is mirrored or the label says Front/Selfie.",
+            "Taking the photo: tap the large round shutter button at the bottom centre (desc \"Shutter\", \"Take photo\" or \"Capture\"). Make sure the mode is Photo, not Video. If no shutter appears in the list, use tap_point on the bottom centre.",
+            "After the shutter, the small thumbnail at a bottom corner changes; that is the proof the photo was taken.",
+        )
+        private val RECORDER = listOf(
+            "Starting a recording: tap the big Record / Start button (often a red circle, desc \"Record\", \"Start recording\" or \"Start\"). Don't open saved recordings.",
+            "A recording is running when a timer counts up and a Stop / Pause button appears. Tell the person it is recording only after you see that.",
+            "If a permission dialog appears (microphone), choose \"While using the app\" or \"Allow\".",
+        )
+
         /** Built-in tips by package. Kept general so they stay true across app updates. */
         val BUILT_IN: Map<String, List<String>> = mapOf(
+            "com.oplus.camera" to CAMERA, "com.sec.android.app.camera" to CAMERA, "com.android.camera" to CAMERA,
+            "com.android.camera2" to CAMERA, "com.google.android.GoogleCamera" to CAMERA, "com.motorola.camera3" to CAMERA,
+            "com.vivo.camera" to CAMERA, "com.oneplus.camera" to CAMERA, "com.miui.camera" to CAMERA,
+            "com.google.android.apps.recorder" to RECORDER, "com.sec.android.app.voicenote" to RECORDER,
+            "com.coloros.soundrecorder" to RECORDER, "com.oplus.soundrecorder" to RECORDER, "com.android.soundrecorder" to RECORDER,
+            "com.miui.soundrecorder" to RECORDER, "com.vivo.soundrecorder" to RECORDER, "com.bbk.soundrecorder" to RECORDER,
             "com.whatsapp" to WHATSAPP,
             "com.whatsapp.w4b" to WHATSAPP,
             "com.google.android.youtube" to listOf(

@@ -198,11 +198,21 @@ class FastCommandRouterTest {
     }
 
     @Test fun earlyAcceptOnlyForClosedCommands() {
-        assertEquals(800L, FastCommandRouter.earlyAcceptDelayMs("open youtube"))
+        assertEquals(1100L, FastCommandRouter.earlyAcceptDelayMs("open youtube"))
         assertEquals(600L, FastCommandRouter.earlyAcceptDelayMs("scroll down"))
         assertEquals(600L, FastCommandRouter.earlyAcceptDelayMs("go back"))
         assertNull(FastCommandRouter.earlyAcceptDelayMs("search for pizza"))
         assertNull(FastCommandRouter.earlyAcceptDelayMs("set an alarm for 7"))
         assertNull(FastCommandRouter.earlyAcceptDelayMs("open"))
+    }
+
+    @Test fun sentencesWithMoreThanAnAppNameGoToTheAgent() {
+        assertNull(p("open camera switch to selfie and take photo"))
+        assertNull(p("open camera take photo"))
+        assertNull(p("open voice recording app and start voice recording"))
+        assertNull(p("open recorder start recording"))
+        // Plain app names still take the fast path, including ones containing "play".
+        assertEquals(FastCommand.OpenApp("google play"), p("open google play"))
+        assertEquals(FastCommand.OpenCamera, p("open camera"))
     }
 }

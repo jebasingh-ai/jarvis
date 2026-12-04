@@ -83,6 +83,9 @@ object FastCommandRouter {
 
     private val OPEN_A = Regex("""^(?:open|launch|start|run|go to|switch to|kholo)(?: karo| up)?(?: the)? (.+?)(?: app| application| ko)?$""")
     private val OPEN_B = Regex("""^(.+?)(?: app| application)? (?:kholo|khol do|khol de|kholna|khol dena|chalao|chala do|chalu karo|chalu kar do|open karo|open kar do|launch karo|start karo|dikhao|dikha do)$""")
+    /** Words after an app name that mean "and then do this", so the agent should handle the whole sentence. Kept short: "play" (Google Play), "send" (Send Anywhere) etc. are app names. */
+    private val FOLLOW_UP_WORDS = setOf("take", "switch", "start", "stop", "record", "recording", "capture", "tap", "press", "click", "then",
+        "selfie", "phir", "fir", "uske", "baad")
     private val OPEN_BLOCKED = setOf("it", "this", "that", "something", "anything", "a", "an", "one", "up")
 
     /** Returns the command if [raw] is a complete simple command, otherwise null. */
@@ -109,11 +112,13 @@ object FastCommandRouter {
      */
     fun earlyAcceptDelayMs(raw: String): Long? = when (parse(raw)) {
         null -> null
-        is FastCommand.OpenApp -> 800L
+        // Longer than a natural pause: "open camera ... (pause) ... switch to selfie and take a photo" is one command.
+        is FastCommand.OpenApp -> 1100L
         is FastCommand.Press, is FastCommand.Scroll, is FastCommand.Flashlight, is FastCommand.Media,
         is FastCommand.Ask, is FastCommand.SetMode, is FastCommand.SetLanguage, is FastCommand.OpenSettings, is FastCommand.RuntimeControl,
-        FastCommand.Screenshot, FastCommand.LockScreen, FastCommand.OpenCamera,
+        FastCommand.Screenshot, FastCommand.LockScreen,
         -> 600L
+        FastCommand.OpenCamera -> 1100L
         is FastCommand.Volume -> 600L
         else -> null
     }
@@ -293,6 +298,8 @@ object FastCommandRouter {
         if (target.isEmpty() || tw.size > 4 || target in OPEN_BLOCKED) return null
         if (tw.any { it.all(Char::isDigit) }) return null
         if (" and " in " $target " || " aur " in " $target ") return null
+        // "open camera take photo", "open recorder start recording": more than an app name, so the agent does the rest.
+        if (tw.drop(1).any { it in FOLLOW_UP_WORDS }) return null
         return FastCommand.OpenApp(target)
     }
 

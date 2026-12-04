@@ -4,7 +4,17 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
+### Fixed
+- **"Hey Jarvis" is understood in real voices and accents.** The keyword model now has several spellings of "Jarvis" and lower thresholds, and a second detector listens for "Jarvis" in what the speech recogniser hears while someone is talking (it only runs on speech, so it costs nothing in a quiet room). Before, only clear, studio-like pronunciation woke it.
+- **Apps are now controlled to the end of a task.** Taps used to be allowed only for a few labels ("search", "back", ...); everything else made Jarvis wait for you to tap it yourself, so "open the camera, switch to selfie and take a photo" stopped after opening the camera. Taps now go through, except controls that send, pay or delete, which you still confirm. Custom controls that ignore normal clicks (camera shutters, record buttons) are tapped by position.
+- **A pause after "open camera" no longer cuts the command off.** The shortcut waits 1.1 s before running a bare "open <app>", and sentences with an action after the app name ("open camera take photo") go to the model.
+- **"Voice recording app", "selfie camera" and similar names find the right app.**
+
 ### Added
+- Tools for the model: `long_press`, `tap_point` (tap coordinates) and `swipe`. They need the accessibility service's gesture permission, so **turn Jarvis's phone control off and on again once after updating**.
+- Built-in tips for camera apps (OPPO/Realme, Samsung, Pixel, Xiaomi, vivo, OnePlus, Motorola) and voice recorders.
+
+### Added (earlier)
 - **The app in Hindi.** Every screen (Home, Models, Settings, setup, memories, task history, the task island and the notification buttons) is translated. Jarvis follows the phone's language, and on Android 13 and newer it can be set per app in *Settings → Apps → Jarvis → Language*. What Jarvis says aloud stays in English, because the voice speaks English only. All interface text now lives in string resources, so other languages can be added without code changes.
 - **Per-app tips.** The first time an app is in front during a task, the model gets a few short notes about how that app is laid out. WhatsApp, YouTube, Chrome, Gmail, Google Maps, Settings, Google Messages, Telegram, Spotify and the Play Store have built-in tips. Add your own in **Settings > About you > Tips for apps**, one per line as `App name: tip`. Your tips come before the built-in ones, and each app's tips are sent once per task.
 - **Task history with step-by-step replay.** Open **Home > Task history**, choose a task, and step through what Jarvis did with **Previous** and **Next**. Steps are short descriptions of actions; screen text, typed text and spoken answers are not saved. The latest 100 tasks stay on the phone and can be deleted one at a time or all at once. Recording follows the **Remember what tasks I have done** setting. A task that was running when the app stopped is marked *Interrupted*.
