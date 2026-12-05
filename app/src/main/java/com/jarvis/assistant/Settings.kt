@@ -275,6 +275,11 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("auto_unlock", true)
         set(v) = prefs.edit().putBoolean("auto_unlock", v).apply()
 
+    /** How the recogniser heard this person say the wake word during "Teach Jarvis my voice" ("hey service", "jervis"...). */
+    var learnedWakePhrases: Set<String>
+        get() = prefs.getStringSet("learned_wake", emptySet()) ?: emptySet()
+        set(v) = prefs.edit().putStringSet("learned_wake", v.take(30).toSet()).apply()
+
     /** Ask before placing calls or sending messages. */
     var confirmSensitive: Boolean
         get() = prefs.getBoolean("confirm_sensitive", true)

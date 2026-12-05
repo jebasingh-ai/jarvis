@@ -10,6 +10,9 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- A short buzz when Jarvis hears "Hey Jarvis" -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Scheduled calls: set exact alarms, and hang up when the message has been said -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
     <!-- Needed to show the "let Jarvis run in the background" prompt -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Online / offline / automatic AI routing needs to know whether the internet works -->
@@ -85,6 +88,16 @@
         </activity>
 
         <activity android:name=".ui.RoutinesActivity" android:exported="false" />
+        <!-- The pop-up shown over the lock screen when Jarvis is woken. -->
+        <activity
+            android:name=".ui.HudActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:turnScreenOn="true" />
         <!-- Invisible: asks Android to dismiss the lock screen when the person says "unlock the phone". -->
         <activity
             android:name=".ui.UnlockActivity"
@@ -123,6 +136,12 @@
                 android:resource="@xml/accessibility_service_config" />
         </service>
 
+        <receiver android:name=".routines.ScheduledCalls$Receiver" android:exported="false">
+            <intent-filter>
+                <action android:name="com.jarvis.assistant.SCHEDULED_CALL" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
         <receiver
             android:name=".service.BootReceiver"
             android:exported="true">

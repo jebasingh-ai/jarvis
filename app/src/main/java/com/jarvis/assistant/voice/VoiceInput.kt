@@ -184,7 +184,8 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
                     val seen = HashSet<String>()
                     // A line with a piece the model doesn't have would stop the whole wake word from loading, so each one is checked.
                     val known = File(dir, "tokens.txt").takeIf { it.isFile }?.readLines()?.map { it.substringBefore(' ') }?.toHashSet()
-                    val keywords = (WakeModel.KEYWORDS + WakePhrase.accentVariantLines(context)).lines()
+                    val learned = runCatching { WakePhrase.learnedLines(context, com.jarvis.assistant.Settings(context).learnedWakePhrases) }.getOrDefault("")
+                    val keywords = (WakeModel.KEYWORDS + WakePhrase.accentVariantLines(context) + learned).lines()
                         .filter { line ->
                             line.isNotBlank() && (known == null || line.substringBefore(" :").split(' ').all { it in known }) &&
                                 seen.add(line.substringBefore(" :"))
@@ -293,11 +294,36 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
         start()
     }
 
+    /** Transcribes the next thing said exactly as the recogniser hears it (no wake word removed). Used to learn how a person says "Hey Jarvis". */
+    fun listenRaw(silenceTimeoutMs: Long = 6000, onResult: (String?) -> Unit) {
+        val asr = recognizer ?: run { onResult(null); return }
+        synchronized(lock) {
+            command?.stream?.release()
+            command = CommandSession(asr.createStream(""), silenceTimeoutMs, onResult, null, "", raw = true)
+            afterWake.clear(); capturing = false; echoToStrip = null; capturedPhrase = ""
+        }
+        start()
+    }
+
+    /** The wake word phrases this person taught Jarvis, as lists of words. */
+    @Volatile var learnedPhrases: List<List<String>> = emptyList()
+
+    fun setLearnedWakePhrases(phrases: Collection<String>) {
+        learnedPhrases = phrases.map { words(it) }.filter { it.isNotEmpty() }
+    }
+
+    /** Loads the wake word model again (after new phrases were learned). Call [stop] first and [start] in [done]. */
+    fun reloadWakeWord(done: (String?) -> Unit) {
+        runCatching { spotter?.release() }
+        spotter = null
+        load(done)
+    }
+
     fun cancelCommand() {
         synchronized(lock) { command?.stream?.release(); command = null; capturing = false; afterWake.clear(); echoToStrip = null; capturedPhrase = "" }
     }
 
-    private class CommandSession(val stream: OnlineStream, val silenceTimeoutMs: Long, val onResult: (String?) -> Unit, val echo: Set<String>?, val wakePhrase: String) {
+    private class CommandSession(val stream: OnlineStream, val silenceTimeoutMs: Long, val onResult: (String?) -> Unit, val echo: Set<String>?, val wakePhrase: String, val raw: Boolean = false) {
         val pending = ArrayList<FloatArray>()
         var text = ""
         var samples = 0L
@@ -491,7 +517,7 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
                         asrReads++
                         while (asr.isReady(stream)) asr.decode(stream)
                         val heard = asr.getResult(stream).text
-                        if (heardWakeWord(heard)) {
+                        if (heardWakeWord(heard, learnedPhrases)) {
                             Log.i(TAG, "wake word heard by transcription: \"$heard\"")
                             stream.release(); wakeAsr = null; asrHang = 0
                             wakeStream?.release(); wakeStream = null // restart the keyword spotter on fresh audio
@@ -599,7 +625,8 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
         session.stream.acceptWaveform(samples, SAMPLE_RATE)
         while (asr.isReady(session.stream)) asr.decode(session.stream)
         session.samples += samples.size
-        val text = clean(stripEcho(asr.getResult(session.stream).text, session.echo), session.wakePhrase)
+        val heardText = asr.getResult(session.stream).text
+        val text = if (session.raw) heardText.trim().lowercase() else clean(stripEcho(heardText, session.echo), session.wakePhrase)
         if (text != session.text) {
             synchronized(lock) { session.text = text }
             session.lastChangeAt = session.samples
@@ -644,8 +671,17 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
          * Whether one of the first few words of [text] is "Jarvis", spelled however the recogniser spelled it. Straight after "Hey"
          * a looser match is accepted (up to two letters off: "Sarvis", "Charvish"), because "Hey" makes a name very likely.
          */
-        fun heardWakeWord(text: String): Boolean {
+        fun heardWakeWord(text: String, learned: List<List<String>> = emptyList()): Boolean {
             val w = words(text).take(4)
+            if (learned.isNotEmpty()) {
+                val lw = words(text).take(6)
+                val taught = learned.any { ph ->
+                    (0..(lw.size - ph.size)).any { st ->
+                        st <= 2 && ph.indices.all { k -> lw[st + k] == ph[k] || (ph[k].length >= 4 && editDistance(lw[st + k], ph[k]) <= 1) }
+                    }
+                }
+                if (taught) return true
+            }
             fun jarvis(x: String) = x in JARVIS_SOUNDALIKES || (x.length >= 5 && editDistance(x, "jarvis") <= 1)
             return w.indices.any { i ->
                 jarvis(w[i]) ||
@@ -696,7 +732,8 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
         fun isStopCommand(text: String): Boolean {
             val t = words(text).joinToString(" ")
             return t in setOf("stop", "stop it", "stop that", "stop talking", "cancel", "cancel that", "never mind", "nevermind",
-                "shut up", "be quiet", "quiet", "enough", "that's enough", "thats enough", "okay stop", "ok stop", "wait", "hold on", "no stop")
+                "shut up", "be quiet", "quiet", "enough", "that's enough", "thats enough", "okay stop", "ok stop", "wait", "hold on", "no stop",
+                "stop listening", "stop jarvis", "jarvis stop", "that's all", "thats all", "that is all", "goodbye", "bye", "bye jarvis", "good bye", "i'm done", "im done", "go to sleep", "sleep")
         }
         private const val MIN_SPEECH_LEVEL = 0.02f
 

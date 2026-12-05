@@ -95,8 +95,8 @@
     <string name="allow_contacts">Allow contacts and calling</string>
     <string name="memories">Memories</string>
     <string name="mode_auto">Auto</string>
-    <string name="mode_online">Online</string>
-    <string name="mode_offline">Offline</string>
+    <string name="mode_online">Online first (recommended)</string>
+    <string name="mode_offline">Offline only</string>
     <string name="lang_en">English · offline</string>
     <string name="lang_hi">Hindi / Hinglish · Google</string>
     <string name="lang_en_google">English · Google (most accurate)</string>
@@ -116,7 +116,7 @@
     <string name="local_loading">On-phone model (%1$s): loading…</string>
     <string name="local_down">On-phone model (%1$s): not running. Jarvis starts it through Termux when needed.</string>
     <string name="mode_auto_hint">Short, simple questions use the model on your phone. Hard, current-events or Hindi questions use your cloud models when the internet works.</string>
-    <string name="mode_online_hint">Cloud models first, the on-phone model if the internet is down.</string>
+    <string name="mode_online_hint">Always uses your online models while the internet works. The on-phone model is used only when there is no internet or the online model is unavailable.</string>
     <string name="mode_offline_hint">Only the on-phone model answers. Nothing leaves your phone.</string>
     <string name="lang_hi_hint">Uses Google speech recognition (needs the Google app; it may use the internet). Wake word still works offline. Replies are spoken in English.</string>
     <string name="lang_en_hint">Offline recognition on your phone. English only. Less accurate with strong accents.</string>
@@ -256,4 +256,18 @@
     <string name="unlock_pin_invalid">Enter 4 to 16 digits.</string>
     <string name="unlock_pin_saved_toast">PIN saved.</string>
     <string name="unlock_pin_failed">Android would not store it securely on this phone.</string>
+
+    <!-- Voice training and diagnostics -->
+    <string name="voice_title">My voice</string>
+    <string name="voice_hint">Teach Jarvis how YOU say “Hey Jarvis”. Say it five times when you hear the tone. Jarvis remembers how it hears you and answers to that, so you don\'t have to pronounce it perfectly. You can repeat this any time to add more.</string>
+    <string name="voice_none">Not taught yet.</string>
+    <string name="voice_learned">Jarvis knows %1$d of your pronunciations.</string>
+    <string name="voice_teach">Teach Jarvis my voice</string>
+    <string name="voice_forget">Forget my voice</string>
+    <string name="voice_turn_on">Turn Jarvis on first.</string>
+    <string name="voice_starting">Getting ready…</string>
+    <string name="diag_hint">If something doesn\'t work, share the diagnostic log (it lists what Jarvis heard and did, and stays on this phone until you share it).</string>
+    <string name="diag_share">Share diagnostic log</string>
+    <string name="diag_clear">Clear the log</string>
+    <string name="diag_cleared">Log cleared.</string>
 </resources>

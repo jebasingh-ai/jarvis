@@ -36,6 +36,9 @@ sealed interface FastCommand {
 
     /** "call Rahul": the name is looked up in the contacts, never guessed between two people. */
     data class CallContact(val name: String) : FastCommand
+
+    /** "Call Rahul tomorrow at 5 pm and tell him I'll be late": unlock, call at that time, say [message] aloud, then hang up. */
+    data class ScheduleCall(val name: String, val atMillis: Long, val message: String) : FastCommand
     data class TapText(val text: String) : FastCommand
     data class TypeText(val text: String) : FastCommand
     data object Screenshot : FastCommand

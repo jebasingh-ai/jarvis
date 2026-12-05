@@ -12,9 +12,9 @@ object WakePhrase {
     fun isValid(text: String) = text.length in 1..40 && valid.matches(text)
 
     /** Spellings of "Jarvis" as people with different accents say it (Indian English: "Jarvish", "Jaarvis", "Jarveez"...). */
-    private val BARE_VARIANTS = listOf("JARVIS", "JARVISH", "JAARVIS", "JERVIS", "JARVEES", "JARVIZ")
+    private val BARE_VARIANTS = listOf("JARVIS", "JARVISH", "JAARVIS", "JERVIS", "JARVEES", "JARVIZ", "JARVES", "JAARVIZ", "JARVAS", "JARVUS", "JAVIS", "JARVIN", "JARVEY", "JARVI")
     /** Only accepted straight after "Hey", because on their own they sound too much like ordinary words. */
-    private val HEY_ONLY_VARIANTS = listOf("JARBIS", "JARWIS", "CHARVIS", "YARVIS", "JARVICE", "JARVEEZ")
+    private val HEY_ONLY_VARIANTS = listOf("JARBIS", "JARWIS", "CHARVIS", "YARVIS", "JARVICE", "JARVEEZ", "JARBEES", "JARVEZ", "GARVIS", "DARVIS", "SARVIS", "JORVIS", "JURVIS", "ZARVIS", "HARVIS")
     private val HEY_WORDS = listOf("HEY", "HAY", "HI")
 
     /**
@@ -32,6 +32,18 @@ object WakePhrase {
             for (h in HEY_WORDS) add("$h $v", heyThreshold, "HEY_JARVIS")
         }
         for (v in HEY_ONLY_VARIANTS) for (h in HEY_WORDS) add("$h $v", heyThreshold, "HEY_JARVIS")
+        return lines.joinToString("\n") + "\n"
+    }
+
+    /** Keyword lines for the phrases this person taught Jarvis ("Teach Jarvis my voice"): their own way of saying it. */
+    fun learnedLines(context: Context, phrases: Collection<String>): String {
+        val lines = LinkedHashSet<String>()
+        for (p in phrases) {
+            val phrase = p.uppercase().trim()
+            if (!isValid(phrase)) continue
+            val pieces = runCatching { tokens(context, phrase) }.getOrNull() ?: continue
+            lines += "$pieces :3.5 #0.03 @HEY_JARVIS"
+        }
         return lines.joinToString("\n") + "\n"
     }
 

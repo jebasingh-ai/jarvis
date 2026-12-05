@@ -63,6 +63,25 @@ object FastCommandRouter {
     private val TOGGLE_PAGES = setOf("wifi", "bluetooth", "airplane", "hotspot", "data", "location", "dnd", "rotate", "batterysaver", "dark", "nfc")
     private val TOGGLE_OK = setOf("turn", "switch", "on", "off", "enable", "disable", "the", "wifi", "wi", "fi", "bluetooth", "airplane", "flight", "mode", "hotspot", "mobile", "data", "location", "gps", "do", "not", "disturb", "dnd", "auto", "rotate", "rotation", "battery", "saver", "power", "saving", "dark", "mode", "theme", "nfc", "karo", "kar", "do", "chalu", "band", "shuru", "kholo")
 
+    private val SCHEDULE_CALL = Regex("""^(?:please )?(?:call|phone|ring) (.+)$""")
+    private val MESSAGE_MARK = Regex("""\b(?:and |then )?(?:say|tell|speak|inform|ask|saying|that)\b""")
+
+    /** "call mom at 5 pm and say happy birthday": a call for later, with something to say when it connects. */
+    private fun scheduleCall(t: String, now: Long = System.currentTimeMillis()): FastCommand? {
+        val rest = SCHEDULE_CALL.find(t)?.groupValues?.get(1) ?: return null
+        val found = WhenParser.find(rest, now) ?: return null
+        val mark = MESSAGE_MARK.find(rest)
+        val nameEnd = minOf(found.start, mark?.range?.first ?: Int.MAX_VALUE)
+        val name = rest.substring(0, nameEnd).trim().removeSuffix(" on").removeSuffix(" at").removeSuffix(" in").removeSuffix(" by").trim()
+        if (name.isBlank()) return null
+        val message = mark?.let { m ->
+            val from = m.range.last + 1
+            val to = if (found.start > m.range.first) found.start else rest.length
+            rest.substring(from, maxOf(from, to)).replace(Regex("^\\s*(him|her|them|to him|to her|to them)\\b"), "").replace(Regex("^\\s*that\\b"), "").trim()
+        }.orEmpty()
+        return FastCommand.ScheduleCall(name, found.atMillis, message)
+    }
+
     private val RUNTIME_DOWNLOAD = Regex("""^(?:download|install|get|set up|setup) (?:the )?(?:offline|local|on device|ondevice) (?:model|ai|brain)$""")
     private val RUNTIME_STATUS = Regex("""^(?:is )?(?:the )?(?:offline|local|on device|ondevice) (?:model|ai|brain) (?:status|running|ready|working)$|^(?:offline|local|on device|ondevice) (?:model|ai|brain) status$""")
 
@@ -95,6 +114,7 @@ object FastCommandRouter {
     fun parse(raw: String): FastCommand? {
         val t = Lexicon.clean(raw)
         if (t.isEmpty()) return null
+        scheduleCall(t)?.let { return it }
         GuideTopic.parse(t)?.let { return it }
         val words = t.split(' ')
         if (words.size > MAX_WORDS) return null

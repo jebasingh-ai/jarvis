@@ -104,7 +104,7 @@ class SettingsFragment : Fragment() {
         runCatching {
             refreshers += AssistantSection.attach(requireContext(), settings, ui.scroll.getChildAt(0) as ViewGroup)
         }.onFailure { android.util.Log.e("Settings", "could not add the Assistant section", it) }
-        (ui.root.getChildAt(0) as? android.widget.LinearLayout)?.let { UnlockCard.addTo(it, requireContext(), settings) }
+        (ui.root.getChildAt(0) as? android.widget.LinearLayout)?.let { VoiceCard.addTo(it, requireContext(), settings); UnlockCard.addTo(it, requireContext(), settings) }
         return ui.root
     }
 

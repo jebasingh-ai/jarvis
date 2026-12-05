@@ -1,0 +1,98 @@
+package com.jarvis.assistant.ui
+
+import android.content.Context
+import android.graphics.Color
+import android.os.Handler
+import android.os.Looper
+import android.util.TypedValue
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
+import com.jarvis.assistant.R
+import com.jarvis.assistant.Settings
+import com.jarvis.assistant.service.JarvisService
+import com.jarvis.assistant.util.DiagLog
+
+/** "Teach Jarvis my voice" (so the wake word works with your own pronunciation) and the diagnostic log. */
+object VoiceCard {
+    private fun dp(context: Context, v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), context.resources.displayMetrics).toInt()
+
+    fun addTo(parent: LinearLayout, context: Context, settings: Settings) {
+        fun label(value: String, size: Float, color: Int, top: Int) = TextView(context).apply {
+            text = value
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
+            setTextColor(color)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(context, top) }
+        }
+        val dim = context.getColor(R.color.text_dim)
+        parent.addView(label(context.getString(R.string.voice_title), 13f, context.getColor(R.color.accent), 24))
+        val box = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(context, 16), dp(context, 14), dp(context, 16), dp(context, 14))
+            setBackgroundResource(R.drawable.bg_unlock_card)
+        }
+        parent.addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(context, 8) })
+        box.addView(label(context.getString(R.string.voice_hint), 12f, dim, 0))
+        val status = label("", 13f, context.getColor(R.color.text), 10)
+        fun refresh() {
+            val n = settings.learnedWakePhrases.size
+            status.text = if (n == 0) context.getString(R.string.voice_none) else context.getString(R.string.voice_learned, n)
+        }
+        refresh()
+        box.addView(status)
+
+        val teach = Button(context).apply {
+            text = context.getString(R.string.voice_teach)
+            setOnClickListener {
+                if (!settings.switchedOn) { Toast.makeText(context, R.string.voice_turn_on, Toast.LENGTH_LONG).show(); return@setOnClickListener }
+                JarvisService.enrollStatus = context.getString(R.string.voice_starting)
+                JarvisService.enrollFinished = false
+                JarvisService.start(context, JarvisService.ACTION_ENROLL)
+                val message = TextView(context).apply {
+                    setPadding(dp(context, 24), dp(context, 20), dp(context, 24), dp(context, 8))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+                    setTextColor(Color.WHITE)
+                }
+                val dialog = AlertDialog.Builder(context).setTitle(R.string.voice_teach).setView(message)
+                    .setNegativeButton(android.R.string.cancel) { _, _ -> JarvisService.start(context, JarvisService.ACTION_ENROLL_CANCEL) }
+                    .setCancelable(false).create()
+                dialog.show()
+                val main = Handler(Looper.getMainLooper())
+                val poll = object : Runnable {
+                    override fun run() {
+                        message.text = JarvisService.enrollStatus
+                        if (JarvisService.enrollFinished) {
+                            dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.text = context.getString(android.R.string.ok)
+                            refresh()
+                            return
+                        }
+                        main.postDelayed(this, 300)
+                    }
+                }
+                main.postDelayed(poll, 400)
+            }
+        }
+        box.addView(teach, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(context, 8) })
+
+        val forget = Button(context).apply {
+            text = context.getString(R.string.voice_forget)
+            setOnClickListener { settings.learnedWakePhrases = emptySet(); JarvisService.start(context, JarvisService.ACTION_WAKE_SETTINGS); refresh() }
+        }
+        box.addView(forget)
+
+        box.addView(label(context.getString(R.string.diag_hint), 12f, dim, 16))
+        val share = Button(context).apply {
+            text = context.getString(R.string.diag_share)
+            setOnClickListener { DiagLog.share(context) }
+        }
+        box.addView(share, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(context, 6) })
+        val clear = Button(context).apply {
+            text = context.getString(R.string.diag_clear)
+            setOnClickListener { DiagLog.clear(context); Toast.makeText(context, R.string.diag_cleared, Toast.LENGTH_SHORT).show() }
+        }
+        box.addView(clear)
+    }
+}

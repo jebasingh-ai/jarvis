@@ -155,7 +155,54 @@ class JarvisAccessibilityService : AccessibilityService() {
     private fun idLooksSensitive(node: AccessibilityNodeInfo): Boolean =
         node.viewIdResourceName?.substringAfter(":id/")?.lowercase()?.let { SENSITIVE_ID.containsMatchIn(it) } == true
 
+    // ---- Phone calls ----
+
+    /** Taps the first on-screen control whose text or description is one of [labels] (for example "Speaker", "End call"). */
+    fun clickByLabels(vararg labels: String): Boolean {
+        val wanted = labels.map { it.lowercase() }
+        val roots = (windows.mapNotNull { it.root } + listOfNotNull(rootInActiveWindow)).distinct()
+        for (root in roots) {
+            val queue = ArrayDeque<AccessibilityNodeInfo>().apply { add(root) }
+            var seen = 0
+            while (queue.isNotEmpty() && seen++ < 500) {
+                val n = queue.removeFirst()
+                val l = (n.contentDescription?.toString() ?: n.text?.toString()).orEmpty().lowercase()
+                if (l in wanted || wanted.any { l.startsWith("$it,") }) return clickNodeOrCenter(n)
+                for (i in 0 until n.childCount) n.getChild(i)?.let { queue.addLast(it) }
+            }
+        }
+        return false
+    }
+
+    /** True when the call screen shows a running timer such as 00:07, which is how a connected call looks. */
+    fun callTimerVisible(): Boolean {
+        val timer = Regex("""^\d{1,2}:\d{2}$""")
+        val roots = (windows.mapNotNull { it.root } + listOfNotNull(rootInActiveWindow)).distinct()
+        for (root in roots) {
+            val queue = ArrayDeque<AccessibilityNodeInfo>().apply { add(root) }
+            var seen = 0
+            while (queue.isNotEmpty() && seen++ < 400) {
+                val n = queue.removeFirst()
+                if (n.text?.toString()?.trim()?.let { timer.matches(it) } == true) return true
+                for (i in 0 until n.childCount) n.getChild(i)?.let { queue.addLast(it) }
+            }
+        }
+        return false
+    }
+
     // ---- Lock screen ----
+
+    /** Lights the screen and shows Jarvis's pop-up over the lock screen. */
+    @Suppress("DEPRECATION")
+    fun showHud(): Boolean = try {
+        getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "jarvis:hud").acquire(4000)
+        startActivity(Intent(this, com.jarvis.assistant.ui.HudActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        true
+    } catch (_: RuntimeException) {
+        false
+    }
 
     /** Wakes the screen and brings up the lock screen's unlock step (nothing for a plain swipe lock, the PIN pad for a PIN). Works while locked. */
     @Suppress("DEPRECATION")

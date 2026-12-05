@@ -228,4 +228,15 @@ class FastCommandRouterTest {
         assertEquals(FastCommand.OpenSettings("dnd", true, true), p("turn on do not disturb"))
         assertEquals(FastCommand.OpenSettings("batterysaver", true, true), p("turn on battery saver"))
     }
+
+    @Test fun scheduledCallsWithAMessage() {
+        val c = p("call rahul tomorrow at 5 pm and tell him i will be late") as FastCommand.ScheduleCall
+        assertEquals("rahul", c.name)
+        assertEquals("i will be late", c.message)
+        val d = p("call mom at 9 am and say happy birthday") as FastCommand.ScheduleCall
+        assertEquals("mom", d.name)
+        assertEquals("happy birthday", d.message)
+        // a plain call still calls straight away
+        assertEquals(FastCommand.CallContact("rahul"), p("call rahul"))
+    }
 }

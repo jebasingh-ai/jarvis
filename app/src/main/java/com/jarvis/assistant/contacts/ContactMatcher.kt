@@ -12,6 +12,50 @@ data class ContactMatch(val matches: List<ContactEntry>, val how: String = "") {
     val ambiguous: Boolean get() = matches.size > 1
 }
 
+/** Turns Tamil names ("கார்த்திக்") into rough Roman spellings ("karthik") so they can be compared with contacts saved in English. */
+object TamilTranslit {
+    private val CONSONANTS = mapOf(
+        'க' to "k", 'ங' to "ng", 'ச' to "s", 'ஞ' to "nj", 'ட' to "t", 'ண' to "n", 'த' to "th", 'ந' to "n", 'ப' to "p", 'ம' to "m",
+        'ய' to "y", 'ர' to "r", 'ல' to "l", 'வ' to "v", 'ழ' to "zh", 'ள' to "l", 'ற' to "r", 'ன' to "n",
+        'ஜ' to "j", 'ஷ' to "sh", 'ஸ' to "s", 'ஹ' to "h",
+    )
+    private val SIGNS = mapOf(
+        'ா' to "aa", 'ி' to "i", 'ீ' to "ee", 'ு' to "u", 'ூ' to "oo", 'ெ' to "e", 'ே' to "e", 'ை' to "ai", 'ொ' to "o", 'ோ' to "o", 'ௌ' to "au",
+    )
+    private val VOWELS = mapOf(
+        'அ' to "a", 'ஆ' to "aa", 'இ' to "i", 'ஈ' to "ee", 'உ' to "u", 'ஊ' to "oo", 'எ' to "e", 'ஏ' to "e", 'ஐ' to "ai", 'ஒ' to "o", 'ஓ' to "o", 'ஔ' to "au",
+    )
+    private const val PULLI = '்'
+
+    private fun isTamil(c: Char?) = c != null && c in '\u0B80'..'\u0BFF'
+
+    fun hasTamil(s: String) = s.any { isTamil(it) }
+
+    fun toRoman(text: String): String {
+        val out = StringBuilder()
+        var i = 0
+        while (i < text.length) {
+            val c = text[i]
+            val cons = CONSONANTS[c]
+            when {
+                cons != null -> {
+                    out.append(cons)
+                    val next = text.getOrNull(i + 1)
+                    if (next == PULLI) i++ // a consonant with no vowel
+                    else if (next == null || SIGNS.containsKey(next)) Unit // the vowel sign follows
+                    else out.append('a')
+                }
+                SIGNS.containsKey(c) -> out.append(SIGNS[c])
+                VOWELS.containsKey(c) -> out.append(VOWELS[c])
+                c == PULLI -> Unit
+                else -> out.append(c)
+            }
+            i++
+        }
+        return out.toString().lowercase()
+    }
+}
+
 /** Turns Devanagari names into rough Roman spellings ("राहुल" -> "rahul") so they can be compared with contacts saved in English. */
 object Translit {
     private val CONSONANTS = mapOf(
@@ -64,10 +108,11 @@ object Translit {
 object ContactMatcher {
     /** Words people use for family members; each row is one person, so "mom" finds a contact saved as "Mummy". */
     private val KIN = listOf(
-        setOf("mom", "mother", "mummy", "mama", "maa", "ma", "mum", "ammi", "amma", "mommy", "mammi", "mummi", "mumma", "mamma"),
-        setOf("dad", "father", "papa", "pappa", "daddy", "abbu", "baba", "pa"),
-        setOf("brother", "bhai", "bhaiya", "bro", "bhaijaan"),
-        setOf("sister", "didi", "behen", "bhen", "sis", "baji"),
+        // Not "mama": in Tamil that is a maternal uncle.
+        setOf("mom", "mother", "mummy", "maa", "ma", "mum", "ammi", "amma", "ammaa", "mommy", "mammi", "mummi", "mumma", "ammachi"),
+        setOf("dad", "father", "papa", "pappa", "daddy", "abbu", "baba", "pa", "appa", "appaa", "appan"),
+        setOf("brother", "bhai", "bhaiya", "bro", "bhaijaan", "anna", "annan", "annaa"),
+        setOf("sister", "didi", "behen", "bhen", "sis", "baji", "akka", "akkaa"),
         setOf("wife", "biwi", "patni"),
         setOf("husband", "pati"),
         setOf("grandmother", "nani", "dadi", "granny", "grandma"),
@@ -76,11 +121,29 @@ object ContactMatcher {
     private val TITLES = setOf("mr", "mrs", "ms", "dr", "sir", "madam", "ji", "uncle", "aunty", "auntie", "shri", "the")
 
     fun normalizeName(raw: String): String {
-        val roman = if (Translit.hasDevanagari(raw)) Translit.toRoman(raw) else raw
+        val roman = when {
+            TamilTranslit.hasTamil(raw) -> TamilTranslit.toRoman(raw)
+            Translit.hasDevanagari(raw) -> Translit.toRoman(raw)
+            else -> raw
+        }
         return roman.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
     }
 
     private fun tokens(s: String) = normalizeName(s).split(' ').filter { it.isNotEmpty() && it !in TITLES }
+
+    /**
+     * A spelling-proof key for a name: "Karthik", "Kaarthik" and "Karthick" give the same key, as do "Murugan"/"Muruhan",
+     * "Siva"/"Shiva"/"Sivaa", "Bala"/"Pala". Tamil has no voiced/unvoiced difference and English spellings of Tamil names vary a lot,
+     * and speech recognisers add their own variations on top.
+     */
+    fun phoneticKey(word: String): String {
+        var s = word.lowercase()
+        for ((from, to) in listOf("zh" to "l", "ksh" to "ks", "sh" to "s", "ch" to "s", "th" to "t", "dh" to "t", "kh" to "k", "gh" to "k",
+            "bh" to "p", "ph" to "p", "ng" to "n", "aa" to "a", "ee" to "i", "ii" to "i", "oo" to "u", "uu" to "u", "ae" to "e",
+            "ai" to "e", "au" to "o", "ay" to "e", "ey" to "e")) s = s.replace(from, to)
+        s = s.map { when (it) { 'b' -> 'p'; 'd' -> 't'; 'g' -> 'k'; 'j' -> 's'; 'c' -> 'k'; 'q' -> 'k'; 'w' -> 'v'; 'z' -> 's'; 'x' -> 'k'; 'f' -> 'p'; 'o' -> 'u'; else -> it } }.joinToString("")
+        return s.replace(Regex("(.)\\1+"), "$1")
+    }
 
     private fun kinGroup(token: String) = KIN.firstOrNull { token in it }
 
@@ -101,6 +164,14 @@ object ContactMatcher {
         tier("words") { t, _ -> qTokens.all { w -> w in t } }?.let { return it }
         tier("kin") { t, _ -> qTokens.size == 1 && kinGroup(qTokens[0])?.let { g -> t.any { it in g } } == true }?.let { return it }
         if (qc.length >= 3) tier("prefix") { t, _ -> qTokens.all { w -> t.any { it.startsWith(w) } } }?.let { return it }
+        // Same name spelled differently ("Karthik" / "Kaarthik" / "கார்த்திக்"): compare how the names sound.
+        if (qc.length >= 3) {
+            val qk = qTokens.map(::phoneticKey)
+            tier("phonetic") { t, _ ->
+                val tk = t.map(::phoneticKey)
+                qk.all { w -> tk.any { it == w || (w.length >= 5 && it.length >= 5 && AppMatcher.editDistance(it, w) <= 1) } }
+            }?.let { return it }
+        }
         if (qc.length >= 4) {
             val maxEdits = if (qc.length >= 6) 2 else 1
             tier("fuzzy") { t, full -> t.any { AppMatcher.editDistance(it, qc) <= maxEdits } || AppMatcher.editDistance(full.replace(" ", ""), qc) <= maxEdits }?.let { return it }

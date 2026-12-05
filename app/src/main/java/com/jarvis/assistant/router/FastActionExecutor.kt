@@ -4,7 +4,10 @@ import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.Manifest
 import android.content.pm.PackageManager
+import android.os.Build
+import android.telecom.TelecomManager
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
@@ -146,6 +149,7 @@ class FastActionExecutor(
             Result(true, ok, if (ok) "The dialer is open with that number. Tap call to place it." else "I couldn't open the dialer.")
         }
         is FastCommand.CallContact -> callContact(cmd.name, canAct, asker)
+        is FastCommand.ScheduleCall -> scheduleCallLater(cmd)
         is FastCommand.PlayYouTube -> if (settings.aiMode == AiMode.OFFLINE) Result(true, false, "YouTube search requires an online mode.") else playYouTube(cmd.query, recordStep, canAct)
         is FastCommand.TapText -> withPhoneControl { svc ->
             val msg = svc.tapByText(cmd.text, canAct)
@@ -470,16 +474,71 @@ class FastActionExecutor(
         }
         val number = ContactMatcher.bestNumber(contact) ?: return Result(true, false, "${contact.name} has no phone number saved.")
 
-        // A call is never placed on a guess: sound-alike matches are always confirmed, and so is everything else unless
-        // the user turned confirmations off. Without a way to ask, the dialer is opened instead of calling.
-        val weak = match.how in setOf("fuzzy", "sound", "prefix")
-        if (settings.confirmSensitive || weak) {
-            if (asker == null) return dialInstead(contact, number)
-            val answer = asker("Call ${ContactMatcher.describe(contact, number)} at ${number.number}?")
-            if (!SensitiveActions.isYes(answer)) return Result(true, true, "Okay, I won't call.")
-        }
+        // The name fits one contact, so call straight away. Jarvis only asks when several contacts fit ("which one?", above).
         if (!canAct()) return Result(true, false, "Task stopped.")
         return placeCall(contact, number)
+    }
+
+    /** Saves a call for later and sets the alarm. The call itself happens in [callAndSpeak] when the time comes. */
+    private fun scheduleCallLater(cmd: FastCommand.ScheduleCall): Result {
+        if (!resolver.hasContactsPermission()) {
+            askForPermissions()
+            return Result(true, false, "I need permission to read your contacts and make calls first. I've opened the permission screen; please ask again after allowing it.")
+        }
+        val match = ContactMatcher.find(cmd.name, resolver.contacts())
+        val contact = match.matches.firstOrNull() ?: return Result(true, false, "I couldn't find ${cmd.name} in your contacts.")
+        if (match.ambiguous) return Result(true, false, "${cmd.name} matches ${match.matches.joinToString(" and ") { it.name }}. Please say the full name.")
+        val exact = com.jarvis.assistant.routines.ScheduledCalls.add(app, contact.name, cmd.atMillis, cmd.message)
+        val whenText = SimpleDateFormat("EEEE d MMMM 'at' h:mm a", Locale.getDefault()).format(Date(cmd.atMillis))
+        val say = if (cmd.message.isNotBlank()) " and tell them: ${cmd.message}" else ""
+        val warn = if (exact) "" else " Android allows only approximate timing here; allow alarms and reminders for Jarvis in settings for exact timing."
+        return Result(true, true, "Okay. I'll call ${contact.name} on $whenText$say, then hang up.$warn")
+    }
+
+    /**
+     * The scheduled call, when its time comes: the phone is already unlocked. Calls, waits until it is answered, speaks [message]
+     * (through the speaker, so the other person hears it), then hangs up. Nobody can be asked anything at this point, so a name that
+     * fits several contacts is not called.
+     */
+    @SuppressLint("MissingPermission")
+    fun callAndSpeak(name: String, message: String, speak: (String) -> Unit, canAct: () -> Boolean): Result {
+        val match = ContactMatcher.find(name, resolver.contacts())
+        val contact = match.matches.firstOrNull() ?: return Result(true, false, "I couldn't find $name in your contacts, so the scheduled call didn't happen.")
+        if (match.ambiguous) return Result(true, false, "$name matches several contacts, so I didn't call anyone.")
+        val number = ContactMatcher.bestNumber(contact) ?: return Result(true, false, "${contact.name} has no phone number saved.")
+        if (!canAct()) return Result(true, false, "Task stopped.")
+        val placed = placeCall(contact, number)
+        if (!placed.success) return placed
+        // Wait for the other person to answer: the call screen starts a timer when it connects. If the call ends first, nobody answered.
+        var answered = false
+        val deadline = SystemClock.elapsedRealtime() + 50_000
+        while (SystemClock.elapsedRealtime() < deadline && canAct()) {
+            if (a11y?.callTimerVisible() == true) { answered = true; break }
+            if (a11y == null && SystemClock.elapsedRealtime() > deadline - 35_000) { answered = resolver.inCall(); break } // no screen reading: guess after 15 s
+            if (!resolver.inCall() && SystemClock.elapsedRealtime() > deadline - 44_000) break // the call ended before it was answered
+            Thread.sleep(400)
+        }
+        if (!answered) { hangUp(); return Result(true, false, "${contact.name} didn't answer, so I hung up.", irreversible = true) }
+        if (message.isNotBlank()) {
+            Thread.sleep(1200)
+            a11y?.clickByLabels("Speaker", "Speakerphone", "Speaker on")
+            runCatching { app.getSystemService(android.media.AudioManager::class.java).isSpeakerphoneOn = true }
+            speak(message)
+            Thread.sleep(1500)
+            speak(message) // said twice, in case the first time was missed
+            Thread.sleep(1200)
+        }
+        hangUp()
+        return Result(true, true, "I called ${contact.name}${if (message.isNotBlank()) " and told them: $message" else ""}, then hung up.", irreversible = true)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun hangUp(): Boolean {
+        if (Build.VERSION.SDK_INT >= 28 && app.checkSelfPermission(Manifest.permission.ANSWER_PHONE_CALLS) == PackageManager.PERMISSION_GRANTED) {
+            val ended = runCatching { app.getSystemService(TelecomManager::class.java).endCall() }.getOrDefault(false)
+            if (ended) return true
+        }
+        return a11y?.clickByLabels("End call", "Hang up", "End", "Disconnect", "End Call") == true
     }
 
     private fun uriFor(n: PhoneNumber) = Uri.parse("tel:" + Uri.encode(n.number.filter { it.isDigit() || it == '+' }))

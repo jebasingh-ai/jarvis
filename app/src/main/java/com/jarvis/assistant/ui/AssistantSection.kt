@@ -28,7 +28,6 @@ object AssistantSection {
 
         val modeChips = view.findViewById<ChipGroup>(R.id.aiModeChips)
         val modeHint = view.findViewById<TextView>(R.id.aiModeHint)
-        modeChips.addChoice(context.getString(R.string.mode_auto), AiMode.AUTO.name)
         modeChips.addChoice(context.getString(R.string.mode_online), AiMode.ONLINE.name)
         modeChips.addChoice(context.getString(R.string.mode_offline), AiMode.OFFLINE.name)
         modeChips.select(settings.aiMode.name)

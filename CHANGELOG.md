@@ -4,6 +4,17 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
+### Version 3 (this fork)
+- **No more "I can't".** Anything that asks Jarvis to do something goes to the phone agent; chat only answers plain questions, and a chat refusal is handed to the agent. The agent is told never to refuse and to work out misheard words.
+- **Online model first.** The old "Auto" mode (small on-phone model first) is gone; online is used while the internet works, and the on-phone model only when it doesn't.
+- **Stop / wake interrupts a running task.** "Hey Jarvis" or "stop" stops it at once and Jarvis listens. A conversation now stays open (quietly) until you say "stop" or 10 minutes pass.
+- **Wake chime, screen wake-up and a pop-up over the lock screen** when you call Jarvis.
+- **Teach Jarvis my voice** (Settings): say "Hey Jarvis" five times; Jarvis learns how it hears you. Many more pronunciation variants were added too.
+- **Calls:** no "are you sure"; Jarvis only asks "which one?" when several contacts fit. Tamil names (English or Tamil script) are matched by sound, and contact names are given to the speech recogniser.
+- **Scheduled calls:** "call Rahul tomorrow at 5 pm and tell him I'll be late": at that time Jarvis unlocks the phone, calls, waits for an answer, says the message twice on speaker, and hangs up.
+- **Tamil voice replies** when Tamil is chosen. **Diagnostic log** you can share from Settings.
+- **Futuristic HUD look**: glowing arc-reactor, tick rings, outlined cards, condensed capital headings, electric blue on black.
+
 ### Fixed (this fork)
 - **Offline model is back.** The build workflow now builds the offline model runtime (llama-server) into the APK; without it Android hid the Qwen option.
 - **Speech is understood like Gboard's mic.** After "Hey Jarvis" the command is transcribed by Google's recogniser set to English (India), biased toward your app names. It falls back to the offline recogniser without internet. Hindi is gone; the language never switches by itself, and Tamil can be chosen in Settings.

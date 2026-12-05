@@ -33,6 +33,7 @@ class PermissionActivity : Activity() {
             Manifest.permission.READ_CONTACTS,
             Manifest.permission.CALL_PHONE,
             Manifest.permission.READ_PHONE_STATE,
+            Manifest.permission.ANSWER_PHONE_CALLS, // to hang up after a scheduled call
         )
 
         fun intent(context: Context): Intent = Intent(context, PermissionActivity::class.java)

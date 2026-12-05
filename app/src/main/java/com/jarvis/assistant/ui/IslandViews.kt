@@ -88,6 +88,11 @@ class IslandFrame @JvmOverloads constructor(context: Context, attrs: AttributeSe
         super.dispatchDraw(canvas)
         canvas.restore()
 
+        // A thin electric-blue outline, always there.
+        border.color = 0x907DF9FF.toInt()
+        border.strokeWidth = density
+        canvas.drawPath(shape, border)
+
         if (provider != null) drawSpeakingBorder(canvas)
         if (isAttachedToWindow && visibility == VISIBLE) postInvalidateOnAnimation()
     }
@@ -99,7 +104,7 @@ class IslandFrame @JvmOverloads constructor(context: Context, attrs: AttributeSe
         if (gradient == null || gradientFor != cx) {
             gradientFor = cx
             gradient = SweepGradient(cx, cy,
-                intArrayOf(0x00FFFFFF, 0x55FFFFFF, 0xFFFFFFFF.toInt(), 0x55FFFFFF, 0x00FFFFFF, 0x00FFFFFF, 0x66FFFFFF, 0x00FFFFFF),
+                intArrayOf(0x007DF9FF, 0x557DF9FF, 0xFF7DF9FF.toInt(), 0x557DF9FF, 0x007DF9FF, 0x007DF9FF, 0x667DF9FF, 0x007DF9FF),
                 floatArrayOf(0f, 0.12f, 0.22f, 0.32f, 0.45f, 0.6f, 0.78f, 1f))
         }
         val angle = (SystemClock.uptimeMillis() % 2400L) / 2400f * 360f

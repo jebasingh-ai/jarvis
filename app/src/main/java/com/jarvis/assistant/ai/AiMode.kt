@@ -12,7 +12,8 @@ enum class AiMode {
     OFFLINE;
 
     companion object {
-        fun parse(value: String?): AiMode = entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: AUTO
+        /** Online first unless the person chose offline. The old "auto" setting (small local model first) now counts as online first. */
+        fun parse(value: String?): AiMode = if (value.equals("offline", ignoreCase = true)) OFFLINE else ONLINE
     }
 }
 
