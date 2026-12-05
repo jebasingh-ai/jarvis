@@ -1,4 +1,3 @@
-
 name: Build Jarvis APK
 
 on:
@@ -7,9 +6,13 @@ on:
       - main
   workflow_dispatch:
 
+env:
+  LLAMA_CPP_REF: b12099
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
 
     steps:
       - name: Checkout repository
@@ -23,6 +26,38 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+
+      # The offline model (Qwen) runs inside a small program called llama-server. Without it in the APK the
+      # "offline model" option disappears from the app, so it is built here. The first build takes a while
+      # (about 15-25 minutes); later builds reuse the saved copy and are fast. Only the 64-bit ARM version is built,
+      # which is what practically every phone made in the last several years uses.
+      - name: Restore offline model runtime
+        id: llama-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: app/src/main/jniLibs/arm64-v8a/libllama_server.so
+          key: llama-server-arm64-${{ env.LLAMA_CPP_REF }}-${{ hashFiles('scripts/build-llama-android.sh') }}
+
+      - name: Build offline model runtime
+        id: llama-build
+        if: steps.llama-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: bash scripts/build-llama-android.sh arm64-v8a
+
+      - name: Save offline model runtime
+        if: steps.llama-build.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: app/src/main/jniLibs/arm64-v8a/libllama_server.so
+          key: ${{ steps.llama-cache.outputs.cache-primary-key }}
+
+      - name: Check the offline model runtime is present
+        run: |
+          if [ -f app/src/main/jniLibs/arm64-v8a/libllama_server.so ]; then
+            echo "Offline model runtime found: $(ls -la app/src/main/jniLibs/arm64-v8a/libllama_server.so)"
+          else
+            echo "::warning::The offline model runtime was NOT built, so the APK will not have the offline Qwen option. See the 'Build offline model runtime' step."
+          fi
 
       - name: Build Debug APK
         run: |
