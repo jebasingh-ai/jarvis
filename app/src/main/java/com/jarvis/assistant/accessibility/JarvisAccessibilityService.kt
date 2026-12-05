@@ -3,6 +3,7 @@ package com.jarvis.assistant.accessibility
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.graphics.Path
+import android.os.PowerManager
 import android.graphics.Rect
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -122,6 +123,10 @@ class JarvisAccessibilityService : AccessibilityService() {
         // Sending, paying, deleting and similar: the person makes the final tap themselves.
         if (SensitiveActions.needsConfirmation(label) || idLooksSensitive(node)) return waitForUserTap(node, label, canAct)
         // Everything else (camera shutter, record button, tabs, toggles...) is tapped directly.
+        return clickElement(node)
+    }
+
+    private fun clickElement(node: AccessibilityNodeInfo): String {
         var target: AccessibilityNodeInfo? = node
         while (target != null && !target.isClickable) target = target.parent
         if (target != null && target.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return "Tapped control."
@@ -130,11 +135,88 @@ class JarvisAccessibilityService : AccessibilityService() {
         return if (gestureTap(b.centerX().toFloat(), b.centerY().toFloat(), 50)) "Tapped control." else "Tap failed."
     }
 
+    /** The label of element [id] if tapping it sends, pays, deletes or similar (see SensitiveActions); otherwise null. */
+    fun sensitiveLabel(id: Int): String? {
+        val node = element(id)
+        val label = labelOf(node)
+        return if (SensitiveActions.needsConfirmation(label) || idLooksSensitive(node)) label.ifBlank { "send" } else null
+    }
+
+    /** Taps a sensitive control after the person said yes aloud. */
+    fun tapConfirmed(id: Int, canAct: () -> Boolean): String {
+        val node = element(id)
+        if (!canAct()) return "Task stopped."
+        return clickElement(node)
+    }
+
     private fun labelOf(node: AccessibilityNodeInfo): String =
         node.text?.toString()?.ifBlank { null } ?: node.contentDescription?.toString().orEmpty()
 
     private fun idLooksSensitive(node: AccessibilityNodeInfo): Boolean =
         node.viewIdResourceName?.substringAfter(":id/")?.lowercase()?.let { SENSITIVE_ID.containsMatchIn(it) } == true
+
+    // ---- Lock screen ----
+
+    /** Wakes the screen and brings up the lock screen's unlock step (nothing for a plain swipe lock, the PIN pad for a PIN). Works while locked. */
+    @Suppress("DEPRECATION")
+    fun showUnlockScreen(): Boolean = try {
+        getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "jarvis:unlock").acquire(5000)
+        startActivity(
+            Intent(this, com.jarvis.assistant.ui.UnlockActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION or Intent.FLAG_ACTIVITY_NO_HISTORY),
+        )
+        true
+    } catch (_: RuntimeException) {
+        false
+    }
+
+    /**
+     * Types [pin] on the lock screen's number pad by tapping its keys, then presses Enter if there is an Enter key.
+     * The digits only ever go from the phone's encrypted store to the pad; they are never logged or sent anywhere.
+     */
+    fun enterPin(pin: String): Boolean {
+        if (pin.isEmpty() || !pin.all(Char::isDigit)) return false
+        val deadline = SystemClock.elapsedRealtime() + 4000
+        while (SystemClock.elapsedRealtime() < deadline && findKey("1") == null) Thread.sleep(150)
+        for (digit in pin) {
+            val key = findKey(digit.toString()) ?: return false
+            if (!clickNodeOrCenter(key)) return false
+            Thread.sleep(110)
+        }
+        // Many phones submit by themselves after the last digit; the rest need Enter.
+        Thread.sleep(150)
+        (findKey("Enter") ?: findKey("OK"))?.let { clickNodeOrCenter(it) }
+        return true
+    }
+
+    /** A key of the lock screen's pad: a node whose text or description is exactly [label], in any window. */
+    private fun findKey(label: String): AccessibilityNodeInfo? {
+        val roots = (windows.mapNotNull { it.root } + listOfNotNull(rootInActiveWindow)).distinct()
+        for (root in roots) {
+            val exact = root.findAccessibilityNodeInfosByText(label).firstOrNull {
+                it.text?.toString() == label || it.contentDescription?.toString().equals(label, ignoreCase = true)
+            }
+            if (exact != null) return exact
+        }
+        return null
+    }
+
+    /** Clicks [node] (or its nearest clickable parent); if Android ignores that, taps the middle of it. Must not be called on the main thread. */
+    fun clickNodeOrCenter(node: AccessibilityNodeInfo): Boolean {
+        var target: AccessibilityNodeInfo? = node
+        while (target != null && !target.isClickable) target = target.parent
+        if (target != null && target.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+        val b = Rect().also { node.getBoundsInScreen(it) }
+        return gestureTap(b.centerX().toFloat(), b.centerY().toFloat(), 50)
+    }
+
+    /** Swipes left across the upper part of the screen, to reach the next page of quick-settings tiles. */
+    fun swipeAcross(): String {
+        val m = resources.displayMetrics
+        val y = (m.heightPixels * 0.3).toInt()
+        return swipe((m.widthPixels * 0.8).toInt(), y, (m.widthPixels * 0.2).toInt(), y, 300)
+    }
 
     /** Long-press an element (for example, hold a button or open a context menu). */
     fun longPress(id: Int): String {

@@ -17,6 +17,10 @@ class SystemVoice(context: Context) : VoiceEngine {
     private var generation = 0
     var playbackFailed = false
         private set
+
+    /** The language to speak in (null = the phone's own). Tamil replies need a Tamil voice, which Android's voice engine provides. */
+    @Volatile var language: java.util.Locale? = null
+    private var appliedLanguage: java.util.Locale? = null
     private val queued = mutableListOf<Pair<String, () -> Unit>>()
 
     private val tts: TextToSpeech = TextToSpeech(context.applicationContext) { status ->
@@ -50,6 +54,8 @@ class SystemVoice(context: Context) : VoiceEngine {
             playbackFailed = false
             if (!initDone) { queued += text to onDone; return@post }
             if (!ready) { playbackFailed = true; onDone(); return@post }
+            val wanted = language ?: java.util.Locale.getDefault()
+            if (wanted != appliedLanguage) { tts.setLanguage(wanted); appliedLanguage = wanted }
             val id = UUID.randomUUID().toString()
             pending[id] = onDone
             if (tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, id) == TextToSpeech.ERROR) finish(id, failed = true)

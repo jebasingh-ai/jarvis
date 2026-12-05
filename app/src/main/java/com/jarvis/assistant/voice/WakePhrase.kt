@@ -11,8 +11,32 @@ object WakePhrase {
     fun normalize(text: String) = text.trim().replace(Regex("\\s+"), " ")
     fun isValid(text: String) = text.length in 1..40 && valid.matches(text)
 
-    /** Highest-scoring segmentation, as used by the model's SentencePiece unigram tokenizer. */
-    fun keyword(context: Context, phrase: String): String {
+    /** Spellings of "Jarvis" as people with different accents say it (Indian English: "Jarvish", "Jaarvis", "Jarveez"...). */
+    private val BARE_VARIANTS = listOf("JARVIS", "JARVISH", "JAARVIS", "JERVIS", "JARVEES", "JARVIZ")
+    /** Only accepted straight after "Hey", because on their own they sound too much like ordinary words. */
+    private val HEY_ONLY_VARIANTS = listOf("JARBIS", "JARWIS", "CHARVIS", "YARVIS", "JARVICE", "JARVEEZ")
+    private val HEY_WORDS = listOf("HEY", "HAY", "HI")
+
+    /**
+     * Extra keyword lines for the wake-word model: every variant above, alone and after "Hey". These make the default wake word
+     * work for accents the single standard pronunciation misses, the same trick as typing a custom phonetic spelling.
+     */
+    fun accentVariantLines(context: Context, boost: Float = 3.0f, heyThreshold: Float = 0.05f, bareThreshold: Float = 0.08f): String {
+        val lines = LinkedHashSet<String>()
+        fun add(phrase: String, threshold: Float, tag: String) {
+            val pieces = runCatching { tokens(context, phrase) }.getOrNull() ?: return
+            lines += "$pieces :$boost #$threshold @$tag"
+        }
+        for (v in BARE_VARIANTS) {
+            add(v, bareThreshold, "JARVIS")
+            for (h in HEY_WORDS) add("$h $v", heyThreshold, "HEY_JARVIS")
+        }
+        for (v in HEY_ONLY_VARIANTS) for (h in HEY_WORDS) add("$h $v", heyThreshold, "HEY_JARVIS")
+        return lines.joinToString("\n") + "\n"
+    }
+
+    /** The model's pieces for [phrase], space separated (for example "▁HE Y ▁JA R VI S"). */
+    fun tokens(context: Context, phrase: String): String {
         require(isValid(phrase))
         val scores = context.assets.open("wake-pieces.txt").bufferedReader().useLines { lines ->
             lines.associate { it.substringBefore(' ') to it.substringAfter(' ').toFloat() }
@@ -41,6 +65,9 @@ object WakePhrase {
             }
             tokens.asReversed()
         }
-        return pieces.joinToString(" ") + " :2.0 #0.1 @CUSTOM"
+        return pieces.joinToString(" ")
     }
+
+    /** Highest-scoring segmentation, as used by the model's SentencePiece unigram tokenizer. */
+    fun keyword(context: Context, phrase: String): String = tokens(context, phrase) + " :2.0 #0.1 @CUSTOM"
 }

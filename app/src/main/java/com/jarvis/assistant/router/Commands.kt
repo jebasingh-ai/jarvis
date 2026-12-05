@@ -27,7 +27,8 @@ sealed interface FastCommand {
     /** "open YouTube and play Despacito": search in the YouTube app, pick the first video, check that it plays. */
     data class PlayYouTube(val query: String) : FastCommand
     data class Guide(val topic: GuideTopic?, val appName: String? = null) : FastCommand
-    data class OpenSettings(val page: String, val toggleRequested: Boolean = false) : FastCommand
+    /** [turnOn] is what was asked for when [toggleRequested] (true = on, false = off, null = just flip it). */
+    data class OpenSettings(val page: String, val toggleRequested: Boolean = false, val turnOn: Boolean? = null) : FastCommand
     data object OpenCamera : FastCommand
     data class SetAlarm(val hour: Int, val minute: Int) : FastCommand
     data class SetTimer(val seconds: Int) : FastCommand
@@ -39,6 +40,9 @@ sealed interface FastCommand {
     data class TypeText(val text: String) : FastCommand
     data object Screenshot : FastCommand
     data object LockScreen : FastCommand
+
+    /** "unlock the phone": wakes the screen, dismisses the lock screen and enters the saved PIN if there is one. */
+    data object Unlock : FastCommand
     data class Ask(val kind: QueryKind) : FastCommand
     data class SetMode(val mode: AiMode) : FastCommand
     data class SetLanguage(val lang: String) : FastCommand

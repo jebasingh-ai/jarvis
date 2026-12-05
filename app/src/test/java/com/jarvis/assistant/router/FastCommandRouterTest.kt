@@ -3,6 +3,7 @@ package com.jarvis.assistant.router
 import com.jarvis.assistant.ai.AiMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FastCommandRouterTest {
@@ -111,9 +112,9 @@ class FastCommandRouterTest {
     @Test fun settingsPages() {
         assertEquals(FastCommand.OpenSettings("wifi"), p("open wifi settings"))
         assertEquals(FastCommand.OpenSettings("bluetooth"), p("bluetooth settings kholo"))
-        assertEquals(FastCommand.OpenSettings("wifi", true), p("turn on wifi"))
-        assertEquals(FastCommand.OpenSettings("bluetooth", true), p("bluetooth chalu karo"))
-        assertEquals(FastCommand.OpenSettings("airplane", true), p("turn off airplane mode"))
+        assertEquals(FastCommand.OpenSettings("wifi", true, true), p("turn on wifi"))
+        assertEquals(FastCommand.OpenSettings("bluetooth", true, true), p("bluetooth chalu karo"))
+        assertEquals(FastCommand.OpenSettings("airplane", true, false), p("turn off airplane mode"))
     }
 
     @Test fun cameraScreenshotLock() {
@@ -147,8 +148,8 @@ class FastCommandRouterTest {
         assertEquals(FastCommand.SetMode(AiMode.ONLINE), p("go online"))
         assertEquals(FastCommand.SetMode(AiMode.AUTO), p("automatic mode"))
         assertNull(p("online"))
-        assertEquals(FastCommand.SetLanguage("hi"), p("hindi mode"))
-        assertEquals(FastCommand.SetLanguage("hi"), p("listen in hindi"))
+        assertTrue(p("hindi mode") !is FastCommand.SetLanguage) // Hindi was removed: Jarvis never switches to it
+        assertEquals(FastCommand.SetLanguage("ta"), p("listen in tamil"))
         assertEquals(FastCommand.SetLanguage("en"), p("english mode"))
         assertNull(p("hindi"))
     }
@@ -214,5 +215,17 @@ class FastCommandRouterTest {
         // Plain app names still take the fast path, including ones containing "play".
         assertEquals(FastCommand.OpenApp("google play"), p("open google play"))
         assertEquals(FastCommand.OpenCamera, p("open camera"))
+    }
+
+    @Test fun unlockAndOfflineSwitches() {
+        assertEquals(FastCommand.Unlock, p("unlock the phone"))
+        assertEquals(FastCommand.Unlock, p("unlock"))
+        assertEquals(FastCommand.Unlock, p("please unlock my phone"))
+        assertEquals(FastCommand.LockScreen, p("lock the phone"))
+        assertEquals(FastCommand.OpenSettings("data", true, true), p("turn on mobile data"))
+        assertEquals(FastCommand.OpenSettings("data", true, false), p("turn off mobile data"))
+        assertEquals(FastCommand.OpenSettings("wifi", true, false), p("wifi off"))
+        assertEquals(FastCommand.OpenSettings("dnd", true, true), p("turn on do not disturb"))
+        assertEquals(FastCommand.OpenSettings("batterysaver", true, true), p("turn on battery saver"))
     }
 }

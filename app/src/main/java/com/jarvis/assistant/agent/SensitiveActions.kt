@@ -20,6 +20,11 @@ object SensitiveActions {
     /** True if tapping a control with this label sends, places or deletes something. */
     fun needsConfirmation(label: String): Boolean = label.isNotBlank() && SENSITIVE.containsMatchIn(label)
 
+    private val VOICE_CONFIRMABLE = Regex("""^\s*(send|post|reply|share|publish|tweet)\b""", RegexOption.IGNORE_CASE)
+
+    /** Messages and posts can be confirmed by voice ("send it?" "yes"). Payments, purchases, deletions and calls still need a real tap. */
+    fun isVoiceConfirmable(label: String): Boolean = VOICE_CONFIRMABLE.containsMatchIn(label)
+
     /** True only for a clear yes. Anything unclear, or containing a no, counts as "not confirmed". */
     fun isYes(answer: String?): Boolean {
         return answer?.trim()?.trimEnd('.', '!', '?')?.lowercase()?.replace(Regex("\\s+"), " ") in affirmative

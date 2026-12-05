@@ -257,10 +257,23 @@ class Settings(context: Context) {
         get() = AiMode.parse(prefs.getString("ai_mode", null))
         set(v) = prefs.edit().putString("ai_mode", v.name).apply()
 
-    /** "en" = offline English recognizer; "hi" = Google recognizer in Hindi (also understands Hinglish). */
+    /** The language Jarvis listens and answers in: "en" (English, India: the default and it never switches by itself) or "ta" (Tamil). */
     var speechLanguage: String
-        get() = prefs.getString("speech_lang", "en") ?: "en"
-        set(v) = prefs.edit().putString("speech_lang", if (v == "hi") "hi" else "en").apply()
+        get() = if (prefs.getString("speech_lang", "en") == "ta") "ta" else "en" // an old "hi" setting counts as English
+        set(v) = prefs.edit().putString("speech_lang", if (v == "ta") "ta" else "en").apply()
+
+    /**
+     * Who transcribes the command after "Hey Jarvis": "google" (Google's recogniser, the same one as the keyboard mic: far better with
+     * accents, needs internet; if it can't be used Jarvis falls back to the offline one) or "offline" (the on-device recogniser only).
+     */
+    var speechEngine: String
+        get() = if (prefs.getString("speech_engine", "google") == "offline") "offline" else "google"
+        set(v) = prefs.edit().putString("speech_engine", if (v == "offline") "offline" else "google").apply()
+
+    /** Wake the screen and unlock the phone when a command needs it (and the person asks to unlock). */
+    var autoUnlock: Boolean
+        get() = prefs.getBoolean("auto_unlock", true)
+        set(v) = prefs.edit().putBoolean("auto_unlock", v).apply()
 
     /** Ask before placing calls or sending messages. */
     var confirmSensitive: Boolean

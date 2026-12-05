@@ -6,7 +6,7 @@ import org.junit.Test
 
 class WakeWordMatchTest {
     @Test fun hearsJarvisHoweverItIsSpelled() {
-        for (t in listOf("jarvis", "Hey Jarvis", "hey jarvis open the camera", "jar vis", "hey jar vis", "hey jervis", "hey harvis", "hi jarves", "okay jarvis"))
+        for (t in listOf("jarvis", "Hey Jarvis", "hey jarvis open the camera", "jar vis", "hey jar vis", "hey jervis", "hey harvis", "hi jarves", "okay jarvis", "hey jarvish", "hey sarvis", "hay charvis", "jaarvis"))
             assertTrue(t, VoiceInput.heardWakeWord(t))
     }
 

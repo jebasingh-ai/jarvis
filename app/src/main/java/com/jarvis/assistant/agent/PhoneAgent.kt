@@ -40,6 +40,8 @@ class PhoneAgent(
     /** Which models to try, in which order. The default is your saved order; the service passes its online/offline router. */
     private val gate: ModelGate = SettingsModelGate(settings),
 ) {
+    /** When the person last said "yes" to a question the agent asked; a following Send then needs no second question. */
+    @Volatile private var confirmedAt = 0L
 
     private val canScreenshot = settings.allowScreenshots && Build.VERSION.SDK_INT >= 34
 
@@ -179,12 +181,24 @@ class PhoneAgent(
         host.status(describe(call))
         return try {
             val toolStartedAt = android.os.SystemClock.elapsedRealtime()
-            var settleMs = 900L
+            var settleMs = 650L
             var waitMs = 0L
             var image: ByteArray? = null
             val message = when (call.name) {
-                "tap" -> a11y.tap(a.getInt("element_id")) { !host.isCancelled }.also {
-                    if (it == "Tapped by you.") host.onIrreversible()
+                "tap" -> {
+                    val id = a.getInt("element_id")
+                    val sensitive = a11y.sensitiveLabel(id)
+                    if (sensitive != null && SensitiveActions.isVoiceConfirmable(sensitive)) {
+                        // Sending a message or email: the person confirms aloud (unless they just said yes to the draft).
+                        val already = System.currentTimeMillis() - confirmedAt < 120_000
+                        val yes = already || SensitiveActions.isYes(host.ask("Shall I ${sensitive.lowercase().take(30)} it? Say yes to confirm."))
+                        if (yes) {
+                            confirmedAt = 0
+                            a11y.tapConfirmed(id) { !host.isCancelled }.also { host.onIrreversible() }
+                        } else "The user did not confirm, so it was not sent."
+                    } else a11y.tap(id) { !host.isCancelled }.also {
+                        if (it == "Tapped by you.") host.onIrreversible()
+                    }
                 }
                 "long_press" -> a11y.longPress(a.getInt("element_id"))
                 "tap_point" -> a11y.tapPoint(a.getInt("x"), a.getInt("y"))
@@ -194,7 +208,7 @@ class PhoneAgent(
                 "press_key" -> a.getString("key").let {
                     if (it in setOf("back", "home", "recents")) a11y.pressKey(it) else SensitiveActions.MANUAL
                 }
-                "open_app" -> { settleMs = 2500; a11y.openApp(a.getString("name")) }
+                "open_app" -> { settleMs = 1800; a11y.openApp(a.getString("name")) }
                 "wait" -> { settleMs = (a.optDouble("seconds", 2.0) * 1000).toLong().coerceIn(0, 15000); "Waited." }
                 "look_at_screen" -> {
                     if (!canScreenshot) "Screenshots are not available on this device or are turned off."
@@ -208,6 +222,7 @@ class PhoneAgent(
                 "ask_user" -> {
                     settleMs = 0
                     val answer = host.ask(a.getString("question"))
+                    if (SensitiveActions.isYes(answer)) confirmedAt = System.currentTimeMillis()
                     answer?.let { "The user said: \"$it\"" } ?: "The user did not answer."
                 }
                 else -> {
@@ -301,11 +316,21 @@ You are Jarvis, an Android phone-control assistant. Complete the user's spoken t
 SCREEN:
 - You receive a fresh screen element list after every action.
 - Use the latest element IDs only; IDs change after actions.
-- Use open_app to launch apps directly. If the name isn't found, retry with a name from the installed apps list.
+- Use open_app to launch apps directly: the app does NOT need to be on the home screen. If the name isn't found, retry with a name from the installed apps list; if it still fails, open the app drawer (press home, swipe up) and use its search box.
 - Use search instead of scrolling when possible.
 - Use look_at_screen for visual content not shown in the element list.
 - Take one action at a time and inspect the result.
 - If stuck, try another sensible route.
+
+LANGUAGE: Always speak and reply in English (short, plain sentences), whatever the request looks like.
+
+EMAIL (Gmail app):
+- To summarise mail: open Gmail, read the inbox, scroll once or twice. Unread mail is shown in bold. Tell the person the few important
+  ones (who, what, anything urgent or needing a reply) in a few short sentences. Don't open every message; open one only for details.
+- To write mail: open Gmail and tap Compose. Type the recipient in To (if it's a name, pick the matching contact suggestion), then the
+  Subject, then the body. Write the body yourself from what the person asked: clear, polite, no placeholder text.
+- Before sending, ask_user: read out who it is to and what it says in one or two sentences, and ask "Shall I send it?". Only if the answer is
+  yes, tap Send. If it is no, leave the draft and say so.
 
 DOING THE WHOLE TASK:
 - The task is only finished when its LAST step is done and visible on screen. Opening an app is just the first step:

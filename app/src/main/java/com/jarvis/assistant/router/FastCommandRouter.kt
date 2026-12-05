@@ -9,8 +9,9 @@ import com.jarvis.assistant.ai.AiMode
 object FastCommandRouter {
     private const val MAX_WORDS = 12
 
+    private val UNLOCK = Regex("""^(?:please |jarvis )?unlock(?: (?:the|my))?(?: (?:phone|screen|device|mobile|lock screen|lockscreen))?(?: please| now| for me)?$""")
     private val MODE = Regex("""^(?:go |switch to |switch |use |set |turn on )?(offline|online|auto|automatic)(?: mode)?(?: on| karo| kar do| kar de| chalu karo)?$""")
-    private val LANG = Regex("""^(?:please )?(?:(?:speak|listen|talk|understand|reply|bolo|suno|samjho)(?: to me)?(?: in| me| mein)? )?(hindi|hinglish|english)(?: mode)?(?: me| mein| on| karo| kar do| suno| samjho| bolo)*$""")
+    private val LANG = Regex("""^(?:please )?(?:(?:speak|listen|talk|understand|reply|bolo|suno|samjho)(?: to me)?(?: in| me| mein)? )?(tamil|english)(?: mode)?(?: me| mein| on| karo| kar do| suno| samjho| bolo)*$""")
 
     private val BACK = Regex("""^(?:go |press |navigate |take me )?back(?: button| karo| kar do| jao| chalo| ja)?$|^(?:peeche|piche|wapas|vapas)(?: jao| ja| chalo| karo| kar do)?$""")
     private val HOME = Regex("""^(?:go |press |take me |navigate |show )?(?:to )?(?:the )?home(?: screen| button| page)?(?: par| pe)?(?: jao| ja| chalo| karo| kar do| dikhao)?$""")
@@ -56,9 +57,11 @@ object FastCommandRouter {
         "flight" to "airplane", "hotspot" to "hotspot", "mobile data" to "data", "data" to "data", "apps" to "apps",
         "storage" to "storage", "accessibility" to "accessibility", "developer" to "developer", "notification" to "notification",
         "date" to "date", "language" to "language",
+        "do not disturb" to "dnd", "dnd" to "dnd", "auto rotate" to "rotate", "auto-rotate" to "rotate", "rotation" to "rotate",
+        "battery saver" to "batterysaver", "power saving" to "batterysaver", "dark mode" to "dark", "dark theme" to "dark", "nfc" to "nfc",
     )
-    private val TOGGLE_PAGES = setOf("wifi", "bluetooth", "airplane", "hotspot", "data", "location")
-    private val TOGGLE_OK = setOf("turn", "switch", "on", "off", "enable", "disable", "the", "wifi", "wi", "fi", "bluetooth", "airplane", "flight", "mode", "hotspot", "mobile", "data", "location", "gps", "karo", "kar", "do", "chalu", "band", "shuru", "kholo")
+    private val TOGGLE_PAGES = setOf("wifi", "bluetooth", "airplane", "hotspot", "data", "location", "dnd", "rotate", "batterysaver", "dark", "nfc")
+    private val TOGGLE_OK = setOf("turn", "switch", "on", "off", "enable", "disable", "the", "wifi", "wi", "fi", "bluetooth", "airplane", "flight", "mode", "hotspot", "mobile", "data", "location", "gps", "do", "not", "disturb", "dnd", "auto", "rotate", "rotation", "battery", "saver", "power", "saving", "dark", "mode", "theme", "nfc", "karo", "kar", "do", "chalu", "band", "shuru", "kholo")
 
     private val RUNTIME_DOWNLOAD = Regex("""^(?:download|install|get|set up|setup) (?:the )?(?:offline|local|on device|ondevice) (?:model|ai|brain)$""")
     private val RUNTIME_STATUS = Regex("""^(?:is )?(?:the )?(?:offline|local|on device|ondevice) (?:model|ai|brain) (?:status|running|ready|working)$|^(?:offline|local|on device|ondevice) (?:model|ai|brain) status$""")
@@ -116,7 +119,7 @@ object FastCommandRouter {
         is FastCommand.OpenApp -> 1100L
         is FastCommand.Press, is FastCommand.Scroll, is FastCommand.Flashlight, is FastCommand.Media,
         is FastCommand.Ask, is FastCommand.SetMode, is FastCommand.SetLanguage, is FastCommand.OpenSettings, is FastCommand.RuntimeControl,
-        FastCommand.Screenshot, FastCommand.LockScreen,
+        FastCommand.Screenshot, FastCommand.LockScreen, FastCommand.Unlock,
         -> 600L
         FastCommand.OpenCamera -> 1100L
         is FastCommand.Volume -> 600L
@@ -140,7 +143,7 @@ object FastCommandRouter {
     private fun language(t: String, words: List<String>): FastCommand? {
         val m = LANG.matchEntire(t) ?: return null
         if (words.size == 1) return null
-        return FastCommand.SetLanguage(if (m.groupValues[1] == "english") "en" else "hi")
+        return FastCommand.SetLanguage(if (m.groupValues[1] == "english") "en" else "ta")
     }
 
     private fun press(t: String): FastCommand? = when {
@@ -154,6 +157,7 @@ object FastCommandRouter {
 
     private fun screenshotOrLock(t: String): FastCommand? = when {
         SCREENSHOT.matches(t) -> FastCommand.Screenshot
+        UNLOCK.matches(t) -> FastCommand.Unlock
         LOCK.matches(t) -> FastCommand.LockScreen
         else -> null
     }
@@ -274,11 +278,13 @@ object FastCommandRouter {
 
     private fun settingsPage(t: String, words: List<String>): FastCommand? {
         if (words.size > 6) return null
-        val page = PAGES.entries.firstOrNull { (k, _) -> " $t ".contains(" $k ") || " $t ".contains(" ${k}s ") }?.value ?: return null
+        val page = PAGES.entries.filter { (k, _) -> " $t ".contains(" $k ") || " $t ".contains(" ${k}s ") }.maxByOrNull { it.key.length }?.value ?: return null
         val mentionsSettings = "settings" in words || "setting" in words
         if (mentionsSettings) return FastCommand.OpenSettings(page)
         if (page in TOGGLE_PAGES && words.all { it in TOGGLE_OK } && words.any { it in ON_WORDS || it in OFF_WORDS || it == "enable" || it == "disable" }) {
-            return FastCommand.OpenSettings(page, toggleRequested = true)
+            val wantsOn = words.any { it in ON_WORDS }
+            val wantsOff = words.any { it in OFF_WORDS }
+            return FastCommand.OpenSettings(page, toggleRequested = true, turnOn = if (wantsOn == wantsOff) null else wantsOn)
         }
         return null
     }

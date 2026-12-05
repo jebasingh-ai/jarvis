@@ -20,6 +20,7 @@ import android.view.KeyEvent
 import com.jarvis.assistant.R
 import com.jarvis.assistant.Settings
 import com.jarvis.assistant.accessibility.JarvisAccessibilityService
+import com.jarvis.assistant.accessibility.SystemToggles
 import com.jarvis.assistant.agent.SensitiveActions
 import com.jarvis.assistant.ai.AiMode
 import com.jarvis.assistant.apps.AppAction
@@ -162,6 +163,7 @@ class FastActionExecutor(
             val msg = svc.pressKey("lock")
             Result(true, msg.startsWith("Pressed"), if (msg.startsWith("Pressed")) "Locking the screen." else "I couldn't lock the screen.")
         }
+        FastCommand.Unlock -> Result(true, true, "Phone unlocked.") // the unlocking itself happens before any command that needs it
         is FastCommand.Ask -> ask(cmd.kind)
         is FastCommand.SetMode -> setMode(cmd.mode)
         is FastCommand.SetLanguage -> setLanguage(cmd.lang)
@@ -330,6 +332,13 @@ class FastActionExecutor(
     }
 
     private fun openSettings(cmd: FastCommand.OpenSettings): Result {
+        // "Turn on Wi-Fi", "mobile data off", "Bluetooth on": do it, offline, with no model: open the panel and tap the switch.
+        if (cmd.toggleRequested && SystemToggles.supports(cmd.page)) {
+            a11y?.let { svc ->
+                val out = SystemToggles.set(svc, cmd.page, cmd.turnOn)
+                if (out.handled) return Result(true, out.ok, out.message)
+            }
+        }
         val action = when (cmd.page) {
             "wifi" -> AndroidSettings.ACTION_WIFI_SETTINGS
             "bluetooth" -> AndroidSettings.ACTION_BLUETOOTH_SETTINGS
@@ -545,10 +554,10 @@ class FastActionExecutor(
 
     private fun setLanguage(lang: String): Result {
         settings.speechLanguage = lang
-        return if (lang == "hi") {
-            Result(true, true, "Okay. I'll listen for Hindi and Hinglish with Google speech recognition, and answer in English.")
+        return if (lang == "ta") {
+            Result(true, true, "Okay. I'll listen and answer in Tamil. Say English mode to switch back.")
         } else {
-            Result(true, true, "Okay. English with offline recognition.")
+            Result(true, true, "Okay. English.")
         }
     }
 

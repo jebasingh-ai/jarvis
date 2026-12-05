@@ -15,6 +15,10 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.speech.SpeechRecognizer
+import com.jarvis.assistant.ai.Connectivity
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -26,6 +30,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.jarvis.assistant.R
 import com.jarvis.assistant.accessibility.JarvisAccessibilityService
+import com.jarvis.assistant.SecretStore
 import com.jarvis.assistant.Settings
 import com.jarvis.assistant.agent.AgentHost
 import com.jarvis.assistant.agent.PhoneAgent
@@ -187,6 +192,7 @@ class JarvisService : Service() {
         voice.onMicProblem = { problem, _ -> onMicProblem(problem) }
         runCatching { setupRuntime() }.onFailure { Log.w(TAG, "runtime setup skipped", it) }
         google = CommandListener(this)
+        Thread { appHints() }.start() // build the list of app names for the recogniser now, not when you first speak
         privacyPrefs.registerOnSharedPreferenceChangeListener(modeChanged)
         ContextCompat.registerReceiver(this, screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
         createChannel()
@@ -322,7 +328,7 @@ class JarvisService : Service() {
      * so Jarvis never hears itself.
      */
     private fun say(text: String, interruptible: Boolean = false, then: () -> Unit = {}) {
-        if (locked && text != UNLOCK_PROMPT) { main.post(then); return }
+        if (locked && text != UNLOCK_PROMPT && text != ENTER_PIN_PROMPT) { main.post(then); return }
         val id = ++speechId
         val bargeIn = interruptible && settings.interruptByTalking && voice.canTranscribe && voice.isListening
         if (bargeIn) voice.listenWhileSpeaking(text) { stop -> onBargeIn(stop) } else voice.muted = true
@@ -408,34 +414,78 @@ class JarvisService : Service() {
      */
     private fun listen(promptIfQuiet: Boolean, followUp: Boolean = false, interrupted: Boolean = false) {
         state = State.LISTENING_COMMAND
+        val myListen = ++listenToken
         update("Listening…")
         speaker.warmUp() // load the voice now, so the reply has no delay
         island { it.listening(if (useOfflineAsr) ({ voice.partialText }) else null, { voice.level }) }
-        if (useOfflineAsr) {
-            voice.start()
-            // Keeps transcribing from the wake word on, so "Hey Jarvis, call mum" works in one breath.
-            voice.listenForCommand(if (followUp) FOLLOW_UP_MS else 7000) { text -> onHeard(text, followUp, interrupted) }
-            if (promptIfQuiet) main.postDelayed({
-                // Not muted: if the user starts talking over it, nothing is lost (a stray "yes" is stripped).
-                if (state == State.LISTENING_COMMAND && !voice.speechSinceWake && voice.partialText.isEmpty()) {
-                    val prompt = wakePrompt()
-                    island { it.speaking(prompt) { speaker.level() } }
-                    speaker.speak(prompt) { island { if (it.isShowing) it.speakingDone() } }
-                }
-            }, 700)
-        } else if (settings.aiMode == AiMode.OFFLINE || locked) {
-            state = State.IDLE
-            resumeListening()
-            update("Unlock Jarvis and type your command, or install offline English recognition.")
-        } else {
+        if (!followUp && !interrupted) buzz() // an instant, silent "I heard you", faster than saying "Yes?"
+        val google = wantsGoogle()
+        // Google's recogniser hears accents far better than the small offline one, so it hears the command whenever it can.
+        val heardByGoogle: (String?) -> Unit = { text -> if (myListen == listenToken) onHeard(text, followUp, interrupted) }
+        val startGoogle = {
+            voice.cancelCommand()
             voice.stop() // Google's recognizer needs the microphone
-            val heard: (String?) -> Unit = { text -> onHeard(text, followUp) }
-            val listenOnline = {
-                if (!locked && settings.aiMode != AiMode.OFFLINE) google.listen(googleLanguage(), heard) else heard(null)
+            listenWithGoogle(googleLanguage(), appHints(), heardByGoogle)
+        }
+        when {
+            google && useOfflineAsr && promptIfQuiet && !followUp -> {
+                // "Hey Jarvis, open the camera" in one breath: the offline recogniser is already hearing it, so let it finish.
+                // If nothing follows the wake word, hand over to Google, which starts listening straight away.
+                voice.start()
+                voice.listenForCommand(7000) { text -> if (myListen == listenToken) onHeard(text, followUp, interrupted) }
+                main.postDelayed({
+                    if (myListen == listenToken && state == State.LISTENING_COMMAND && !voice.speechSinceWake && voice.partialText.isEmpty()) startGoogle()
+                }, HANDOVER_MS)
             }
-            if (followUp) listenOnline() else say(wakePrompt(), then = listenOnline)
+            google -> startGoogle()
+            useOfflineAsr -> {
+                voice.start()
+                // Keeps transcribing from the wake word on, so "Hey Jarvis, call mum" works in one breath.
+                voice.listenForCommand(if (followUp) FOLLOW_UP_MS else 7000) { text -> if (myListen == listenToken) onHeard(text, followUp, interrupted) }
+                if (promptIfQuiet) main.postDelayed({
+                    // Not muted: if the user starts talking over it, nothing is lost (a stray "yes" is stripped).
+                    if (myListen == listenToken && state == State.LISTENING_COMMAND && !voice.speechSinceWake && voice.partialText.isEmpty()) {
+                        val prompt = wakePrompt()
+                        island { it.speaking(prompt) { speaker.level() } }
+                        speaker.speak(prompt) { island { if (it.isShowing) it.speakingDone() } }
+                    }
+                }, 700)
+            }
+            else -> {
+                state = State.IDLE
+                resumeListening()
+                update(
+                    if (locked) "Unlock Jarvis and type your command, or install offline English recognition."
+                    else "Speech recognition needs internet, or install offline English recognition in Settings.",
+                )
+            }
         }
     }
+
+    private fun chatPrompt(): String = CHAT_PROMPT.replace("Always reply in English", if (settings.speechLanguage == "ta") "Always reply in Tamil (தமிழ்)" else "Always reply in English")
+
+    /** A short buzz: the phone's way of saying "listening". Silent, instant, and it costs nothing. */
+    private fun buzz() {
+        runCatching {
+            val v = getSystemService(Vibrator::class.java) ?: return
+            if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createOneShot(30, VibrationEffect.DEFAULT_AMPLITUDE))
+            else @Suppress("DEPRECATION") v.vibrate(30)
+        }
+    }
+
+    /** Names the recogniser should expect: Jarvis, and the apps on this phone. Built once, off the main thread's critical path. */
+    private val appHintCache by lazy {
+        runCatching {
+            val pm = packageManager
+            val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val names = pm.queryIntentActivities(launcher, 0).map { it.loadLabel(pm).toString() }.filter { it.length in 2..24 }.distinct()
+            listOf("Jarvis", "Hey Jarvis", "selfie camera", "voice recorder") + names
+        }.getOrDefault(listOf("Jarvis", "Hey Jarvis"))
+    }
+
+    private fun appHints(): List<String> = appHintCache
+
+    private var listenToken = 0
 
     /** What Jarvis says when woken and the user has not started speaking: the day's first greeting, otherwise "Yes?". */
     private fun wakePrompt(): String = greeting.takeGreeting() ?: "Yes?"
@@ -443,7 +493,19 @@ class JarvisService : Service() {
     /** Offline English recognition, unless the user chose Hindi/Hinglish (then Google's recognizer is used). */
     private val useOfflineAsr get() = voice.canTranscribe && settings.speechLanguage == "en"
 
-    private fun googleLanguage(): String? = if (settings.speechLanguage == "hi") "hi-IN" else null
+    /**
+     * Whether Google's recogniser should hear the command now. Never while the phone is locked or in offline mode (nothing leaves the phone
+     * then) and only if it exists on this phone and the internet works. Tamil always needs it, since the offline recogniser is English only.
+     */
+    private fun wantsGoogle(): Boolean =
+        !locked && settings.aiMode != AiMode.OFFLINE &&
+            (settings.speechEngine == "google" || settings.speechLanguage == "ta") &&
+            SpeechRecognizer.isRecognitionAvailable(this) && Connectivity.isOnline(this)
+
+    /** English (India) unless the person chose Tamil. Never changes by itself. */
+    private fun googleLanguage(): String = if (settings.speechLanguage == "ta") "ta-IN" else "en-IN"
+
+    private fun listenWithGoogle(language: String, hints: List<String>, onResult: (String?) -> Unit) = google.listen(language, hints, onResult)
 
     private fun onHeard(text: String?, followUp: Boolean = false, interrupted: Boolean = false) {
         if (state != State.LISTENING_COMMAND) return
@@ -536,7 +598,7 @@ class JarvisService : Service() {
                 val memory = aiRouter.memoryContext(task, profile)
                 val message = if (memory.isEmpty()) task else "$memory\n\n$task"
 
-                val session = Llm.newSession(config, CHAT_PROMPT, emptyList())
+                val session = Llm.newSession(config, chatPrompt(), emptyList())
 
                 session.seedHistory(earlier)
                 activeSession = session
@@ -602,7 +664,7 @@ class JarvisService : Service() {
             Thread({
                 try {
                     if (runtime.ensureRunning(20_000)) {
-                        LocalWarmup.warmAsync(runtime, RuntimeConfig.MODEL_NAME, CHAT_PROMPT)
+                        LocalWarmup.warmAsync(runtime, RuntimeConfig.MODEL_NAME, chatPrompt())
                     }
                 } finally {
                     prestarting = false
@@ -923,7 +985,7 @@ class JarvisService : Service() {
                         PhoneAgent(settings, hostFor(id), aiRouter).run(task, earlier)
                     }
                 } else {
-                    if (waitForUnlock(id)) runChatTask(task, earlier, id) else AgentResult(false, UNLOCK_PROMPT)
+                    if (waitForUnlock(id, automatic = false)) runChatTask(task, earlier, id) else AgentResult(false, UNLOCK_PROMPT)
                 }
             } catch (e: Throwable) {
                 Log.e(TAG, "task failed", e)
@@ -1017,7 +1079,7 @@ class JarvisService : Service() {
             say(line, interruptible = true) { afterReply() }
             return
         }
-        if (settings.followUp && useOfflineAsr) listen(promptIfQuiet = false, followUp = true)
+        if (settings.followUp && (useOfflineAsr || wantsGoogle())) listen(promptIfQuiet = false, followUp = true)
         else resumeListening()
     }
 
@@ -1049,22 +1111,43 @@ class JarvisService : Service() {
         }
     }
 
-    /** Accessibility services can't act behind the lock screen, so wake the screen and wait for an unlock. */
+    /**
+     * Accessibility services can't act behind the lock screen, so the phone has to be unlocked first. With "unlock for me" on (and phone
+     * control on), Jarvis wakes the screen, dismisses a swipe lock, and types the saved PIN into a PIN lock. If there is no saved PIN
+     * it asks for it aloud and waits for the person to type it on the lock screen. Otherwise it asks to be unlocked and waits.
+     * [automatic] is false for plain questions, which don't need the screen and so never unlock the phone by themselves.
+     */
     @Suppress("DEPRECATION")
-    private fun waitForUnlock(id: Int): Boolean {
+    private fun waitForUnlock(id: Int, automatic: Boolean = true): Boolean {
         val keyguard = getSystemService(KeyguardManager::class.java)
         if (destroyed || isStale(id)) return false
         if (!keyguard.isKeyguardLocked) return true
-        val pm = getSystemService(PowerManager::class.java)
-        pm.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "jarvis:wake")
-            .acquire(3000)
+        val a11y = JarvisAccessibilityService.instance
+        if (automatic && settings.autoUnlock && a11y != null && a11y.showUnlockScreen()) {
+            if (keyguard.isKeyguardSecure) {
+                val pin = SecretStore.readPin(this)
+                if (pin != null) {
+                    Thread.sleep(900) // let the PIN pad come up
+                    if (!a11y.enterPin(pin)) Log.w(TAG, "could not type the PIN on the lock screen")
+                } else {
+                    main.post { if (!destroyed && !isStale(id) && locked) say(ENTER_PIN_PROMPT) }
+                }
+            }
+            val until = SystemClock.elapsedRealtime() + 45_000
+            while (locked && SystemClock.elapsedRealtime() < until && !destroyed && !isStale(id)) Thread.sleep(200)
+            if (!locked) { Thread.sleep(400); return !destroyed && !isStale(id) } // let the home screen settle
+            // Still locked (wrong PIN, or the person didn't unlock): fall back to asking.
+        } else {
+            getSystemService(PowerManager::class.java)
+                .newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "jarvis:wake")
+                .acquire(3000)
+        }
         main.post { if (!destroyed && !isStale(id) && locked) say(UNLOCK_PROMPT) }
         val deadline = SystemClock.elapsedRealtime() + 30_000
         while (locked && SystemClock.elapsedRealtime() < deadline && !destroyed && !isStale(id)) Thread.sleep(200)
         return !destroyed && !isStale(id) && !locked
     }
 
-    /** Bridges the agent (worker thread) to the voice UI (main thread) for task [id]. */
     private fun hostFor(id: Int) = object : AgentHost {
         override val isCancelled get() = destroyed || locked || isStale(id)
         override fun recordStep(label: String) = history.step(id, label)
@@ -1138,33 +1221,54 @@ class JarvisService : Service() {
     }
 
     private fun createChannel() {
-        val channel = NotificationChannel(CHANNEL, "Jarvis", NotificationManager.IMPORTANCE_LOW)
-        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        val nm = getSystemService(NotificationManager::class.java)
+        // While waiting for "Hey Jarvis": the quietest notification Android allows a listening service to have. It sits collapsed in
+        // the silent section with no buttons, no sound and nothing on the lock screen.
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_STANDBY, "Jarvis (standby)", NotificationManager.IMPORTANCE_MIN).apply {
+                description = "Shown quietly while Jarvis waits for \"Hey Jarvis\". You can turn this channel off in Android's notification settings."
+                setShowBadge(false)
+                lockscreenVisibility = Notification.VISIBILITY_SECRET
+            },
+        )
+        // While you are talking to it: Jarvis shows its controls (talk, stop task, turn off).
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL, "Jarvis (active)", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) },
+        )
     }
 
     private fun notification(text: String): Notification {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         fun action(action: String, code: Int) =
             PendingIntent.getService(this, code, Intent(this, JarvisService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE)
-        return NotificationCompat.Builder(this, CHANNEL)
+        val standby = state == State.IDLE
+        val builder = NotificationCompat.Builder(this, if (standby) CHANNEL_STANDBY else CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_jarvis)
             .setContentTitle("Jarvis")
             .setVisibility(NotificationCompat.VISIBILITY_SECRET)
             .setContentText(text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .setSilent(true)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setPriority(if (standby) NotificationCompat.PRIORITY_MIN else NotificationCompat.PRIORITY_LOW)
             .setContentIntent(open)
-            .addAction(0, getString(R.string.talk), action(ACTION_LISTEN, 1))
-            .addAction(0, getString(R.string.notif_stop_task), action(ACTION_STOP_TASK, 2))
-            .addAction(0, getString(R.string.turn_off), action(ACTION_SHUTDOWN, 3))
-            .build()
+        if (!standby) {
+            builder.setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                .addAction(0, getString(R.string.talk), action(ACTION_LISTEN, 1))
+                .addAction(0, getString(R.string.notif_stop_task), action(ACTION_STOP_TASK, 2))
+                .addAction(0, getString(R.string.turn_off), action(ACTION_SHUTDOWN, 3))
+        }
+        return builder.build()
     }
 
     companion object {
         private const val UNLOCK_PROMPT = "Please unlock your phone to continue."
+        private const val ENTER_PIN_PROMPT = "Please enter your PIN."
         private const val TAG = "JarvisService"
-        private const val CHANNEL = "jarvis"
+        private const val CHANNEL = "jarvis_active"
+        private const val CHANNEL_STANDBY = "jarvis_standby"
         private const val NOTIFICATION_ID = 1
         const val ACTION_RUN = "com.jarvis.assistant.RUN"
         const val ACTION_WAKE_SETTINGS = "com.jarvis.assistant.WAKE_SETTINGS"
@@ -1173,7 +1277,9 @@ class JarvisService : Service() {
         const val ACTION_SHUTDOWN = "com.jarvis.assistant.SHUTDOWN"
         const val EXTRA_TASK = "task"
         /** How long to wait for a follow-up after a reply. */
-        private const val FOLLOW_UP_MS = 6000L
+        private const val FOLLOW_UP_MS = 10_000L
+        /** After "Hey Jarvis", how long the offline recogniser gets to hear a command said in one breath before Google takes over. */
+        private const val HANDOVER_MS = 500L
         /** The same sentence starting again within this time of the first is one request heard twice (a double wake-up or an echo). */
         private const val DUPLICATE_WINDOW_MS = 1200L
         /** A new screen task waits this long for the one it replaces to let go of the screen. */
@@ -1185,7 +1291,7 @@ class JarvisService : Service() {
         private const val TRIM_RUNNING_CRITICAL = 15 // ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
 
         private const val CHAT_PROMPT = "You are Jarvis, a helpful Android phone assistant. " +
-            "Reply naturally and concisely in the user's language, including Hindi or Hinglish. " +
+            "Always reply in English, naturally and concisely, even if the request looks like it was misheard or is in another language. " +
             "You are in conversation mode and cannot operate the phone in this mode. " +
             "Never claim you performed a phone action."
 

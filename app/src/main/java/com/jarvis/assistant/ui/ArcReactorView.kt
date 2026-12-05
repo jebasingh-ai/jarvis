@@ -41,9 +41,9 @@ class ArcReactorView @JvmOverloads constructor(
         val core = r * 0.5f
 
         val color = when (mode) {
-            Mode.OFF -> Color.rgb(58, 58, 62)
-            Mode.WORKING -> Color.rgb(217, 164, 74)
-            else -> Color.rgb(242, 242, 242)
+            Mode.OFF -> Color.rgb(44, 64, 70)
+            Mode.WORKING -> Color.rgb(255, 255, 255)
+            else -> Color.rgb(125, 249, 255)
         }
 
         when (mode) {

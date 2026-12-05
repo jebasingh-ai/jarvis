@@ -180,7 +180,16 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
             if (spotter == null && WakeModel.isInstalled(context)) {
                 try {
                     val dir = WakeModel.dir(context)
-                    File(dir, "jarvis_keywords.txt").writeText(WakeModel.KEYWORDS)
+                    // The standard pronunciations, then spellings for other accents. Lines with the same pieces as an earlier line are dropped.
+                    val seen = HashSet<String>()
+                    // A line with a piece the model doesn't have would stop the whole wake word from loading, so each one is checked.
+                    val known = File(dir, "tokens.txt").takeIf { it.isFile }?.readLines()?.map { it.substringBefore(' ') }?.toHashSet()
+                    val keywords = (WakeModel.KEYWORDS + WakePhrase.accentVariantLines(context)).lines()
+                        .filter { line ->
+                            line.isNotBlank() && (known == null || line.substringBefore(" :").split(' ').all { it in known }) &&
+                                seen.add(line.substringBefore(" :"))
+                        }.joinToString("\n") + "\n"
+                    File(dir, "jarvis_keywords.txt").writeText(keywords)
                     spotter = KeywordSpotter(
                         config = KeywordSpotterConfig(
                             featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = 80),
@@ -628,14 +637,20 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
 
         /** How accents and noisy audio often come out when the speech recogniser hears "Jarvis". */
         private val JARVIS_SOUNDALIKES = setOf("jarvis", "jarvas", "jarvus", "jarves", "jervis", "harvis", "garvis", "charvis",
-            "jarvice", "jarviz", "javis", "jarvi", "yarvis", "darvis", "jarvish")
+            "jarvice", "jarviz", "javis", "jarvi", "yarvis", "darvis", "jarvish", "jaarvis", "jarvees", "jarveez", "jarbis", "jarwis", "jarvin")
+        private val HEY_WORDS = setOf("hey", "hay", "hi", "ok", "okay", "hello", "he", "hai", "ay", "a")
 
-        /** Whether one of the first few words of [text] is "Jarvis", spelled however the recogniser spelled it. */
+        /**
+         * Whether one of the first few words of [text] is "Jarvis", spelled however the recogniser spelled it. Straight after "Hey"
+         * a looser match is accepted (up to two letters off: "Sarvis", "Charvish"), because "Hey" makes a name very likely.
+         */
         fun heardWakeWord(text: String): Boolean {
             val w = words(text).take(4)
             fun jarvis(x: String) = x in JARVIS_SOUNDALIKES || (x.length >= 5 && editDistance(x, "jarvis") <= 1)
             return w.indices.any { i ->
-                jarvis(w[i]) || (i + 1 < w.size && jarvis(w[i] + w[i + 1])) // "jar vis"
+                jarvis(w[i]) ||
+                    (i + 1 < w.size && jarvis(w[i] + w[i + 1])) || // "jar vis"
+                    (i > 0 && w[i - 1] in HEY_WORDS && w[i].length >= 5 && editDistance(w[i], "jarvis") <= 2)
             }
         }
 

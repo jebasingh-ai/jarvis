@@ -57,6 +57,11 @@ class AppTips(userText: String, private val labelOf: (String) -> String?) {
             "Taking the photo: tap the large round shutter button at the bottom centre (desc \"Shutter\", \"Take photo\" or \"Capture\"). Make sure the mode is Photo, not Video. If no shutter appears in the list, use tap_point on the bottom centre.",
             "After the shutter, the small thumbnail at a bottom corner changes; that is the proof the photo was taken.",
         )
+        private val MAIL = listOf(
+            "Inbox: unread mail is bold. Each row shows sender, subject and a preview, so you can summarise from the list without opening each mail.",
+            "Compose: tap the Compose button (pencil icon, bottom right). Fields: To, Subject, then the body. The Send button is the paper-plane icon at the top right (desc \"Send\").",
+            "If you type a name in To, tap the matching contact suggestion that appears. If there is no match, ask the person for the email address.",
+        )
         private val RECORDER = listOf(
             "Starting a recording: tap the big Record / Start button (often a red circle, desc \"Record\", \"Start recording\" or \"Start\"). Don't open saved recordings.",
             "A recording is running when a timer counts up and a Stop / Pause button appears. Tell the person it is recording only after you see that.",
@@ -65,6 +70,7 @@ class AppTips(userText: String, private val labelOf: (String) -> String?) {
 
         /** Built-in tips by package. Kept general so they stay true across app updates. */
         val BUILT_IN: Map<String, List<String>> = mapOf(
+            "com.google.android.gm" to MAIL, "com.google.android.gm.lite" to MAIL, "com.microsoft.office.outlook" to MAIL,
             "com.oplus.camera" to CAMERA, "com.sec.android.app.camera" to CAMERA, "com.android.camera" to CAMERA,
             "com.android.camera2" to CAMERA, "com.google.android.GoogleCamera" to CAMERA, "com.motorola.camera3" to CAMERA,
             "com.vivo.camera" to CAMERA, "com.oneplus.camera" to CAMERA, "com.miui.camera" to CAMERA,

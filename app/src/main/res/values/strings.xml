@@ -99,6 +99,8 @@
     <string name="mode_offline">Offline</string>
     <string name="lang_en">English · offline</string>
     <string name="lang_hi">Hindi / Hinglish · Google</string>
+    <string name="lang_en_google">English · Google (most accurate)</string>
+    <string name="lang_ta">தமிழ் · Tamil · Google</string>
     <string name="runtime_unsupported">This build has no on-device runtime. The model in Termux or your cloud models are used instead.</string>
     <string name="runtime_downloading_percent">Downloading the on-device model: %1$d%% (%2$s)</string>
     <string name="runtime_downloading">Downloading the on-device model… (%1$s)</string>
@@ -117,7 +119,9 @@
     <string name="mode_online_hint">Cloud models first, the on-phone model if the internet is down.</string>
     <string name="mode_offline_hint">Only the on-phone model answers. Nothing leaves your phone.</string>
     <string name="lang_hi_hint">Uses Google speech recognition (needs the Google app; it may use the internet). Wake word still works offline. Replies are spoken in English.</string>
-    <string name="lang_en_hint">Offline recognition on your phone. English only.</string>
+    <string name="lang_en_hint">Offline recognition on your phone. English only. Less accurate with strong accents.</string>
+    <string name="lang_en_google_hint">Uses Google speech recognition set to English (India), the same as the keyboard microphone. Needs internet; without it Jarvis uses the offline recognizer. Never switches language by itself.</string>
+    <string name="lang_ta_hint">Listens and answers in Tamil using Google speech recognition (needs internet and the Google app).</string>
     <string name="models_title">Models</string>
     <string name="models_intro">Jarvis uses your primary model (★). Tap a model to edit it or make it primary.</string>
     <string name="no_models">No models yet</string>
@@ -238,4 +242,18 @@
     <string name="steps_load_failed">Couldn’t load the recorded steps.</string>
     <string name="no_steps">No steps were recorded for this task.</string>
     <string name="step_of">Step %1$d of %2$d\n\n%3$s</string>
+
+    <!-- Phone unlock -->
+    <string name="unlock_title">Phone unlock</string>
+    <string name="unlock_switch">Unlock my phone when I ask</string>
+    <string name="unlock_hint">Say “Hey Jarvis, unlock the phone”, or ask for anything that needs the screen while the phone is locked. Jarvis wakes the screen and dismisses a swipe lock. For a PIN lock it types your saved PIN, or asks you to type it. Pattern and fingerprint locks can\'t be done by Jarvis. Note: anyone who can say "Hey Jarvis" next to your phone could then unlock it.</string>
+    <string name="unlock_pin_saved">A PIN is saved (encrypted on this phone).</string>
+    <string name="unlock_pin_none">No PIN saved. Jarvis will ask you to type it on the lock screen.</string>
+    <string name="unlock_set_pin">Save my unlock PIN</string>
+    <string name="unlock_clear_pin">Remove saved PIN</string>
+    <string name="unlock_pin_hint">Your phone\'s PIN (digits only)</string>
+    <string name="unlock_pin_explain">It is encrypted with a key that never leaves this phone, and is only used to type into your lock screen when you ask Jarvis to unlock.</string>
+    <string name="unlock_pin_invalid">Enter 4 to 16 digits.</string>
+    <string name="unlock_pin_saved_toast">PIN saved.</string>
+    <string name="unlock_pin_failed">Android would not store it securely on this phone.</string>
 </resources>

@@ -4,6 +4,19 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
+### Fixed (this fork)
+- **Offline model is back.** The build workflow now builds the offline model runtime (llama-server) into the APK; without it Android hid the Qwen option.
+- **Speech is understood like Gboard's mic.** After "Hey Jarvis" the command is transcribed by Google's recogniser set to English (India), biased toward your app names. It falls back to the offline recogniser without internet. Hindi is gone; the language never switches by itself, and Tamil can be chosen in Settings.
+- **"Hey Jarvis" works with accents.** Many spellings of "Jarvis" (Jarvish, Jaarvis, Jarveez...) are accepted by the wake-word model, and the transcription fallback accepts near misses after "Hey".
+- **Faster wake-up**: a short buzz instead of waiting to say "Yes?", Google starts listening straight away, and fewer fixed waits between actions.
+- **Keeps listening** for 10 seconds after each answer, so you can give the next step without the wake word.
+- **Works when the phone is locked.** "Unlock the phone" (or any task that needs the screen) wakes the screen, dismisses a swipe lock and types your saved PIN (optional, encrypted with the Android Keystore; Settings > Phone unlock). Without a saved PIN it asks you to type it.
+- **Wi-Fi, mobile data, Bluetooth, airplane mode, hotspot, location, Do Not Disturb, auto-rotate, battery saver, dark theme and NFC switch on and off by voice**, offline, with no AI model (they tap the switch in Android's panels).
+- **Quiet notification**: while idle it is the minimal, silent, collapsed one with no buttons; Talk / Stop task / Turn off appear only while you are interacting.
+- **Email**: summarise your inbox, and write mail; Jarvis reads the draft back and sends only after you say yes.
+- Recorder / selfie camera names, the camera and recorder tips, and tapping controls with no label (see earlier entries).
+- New look: black, white and electric blue (#7DF9FF).
+
 ### Fixed
 - **"Hey Jarvis" is understood in real voices and accents.** The keyword model now has several spellings of "Jarvis" and lower thresholds, and a second detector listens for "Jarvis" in what the speech recogniser hears while someone is talking (it only runs on speech, so it costs nothing in a quiet room). Before, only clear, studio-like pronunciation woke it.
 - **Apps are now controlled to the end of a task.** Taps used to be allowed only for a few labels ("search", "back", ...); everything else made Jarvis wait for you to tap it yourself, so "open the camera, switch to selfie and take a photo" stopped after opening the camera. Taps now go through, except controls that send, pay or delete, which you still confirm. Custom controls that ignore normal clicks (camera shutters, record buttons) are tapped by position.

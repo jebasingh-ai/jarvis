@@ -41,14 +41,24 @@ object AssistantSection {
 
         val langChips = view.findViewById<ChipGroup>(R.id.speechLangChips)
         val langHint = view.findViewById<TextView>(R.id.speechLangHint)
-        langChips.addChoice(context.getString(R.string.lang_en), "en")
-        langChips.addChoice(context.getString(R.string.lang_hi), "hi")
-        langChips.select(settings.speechLanguage)
-        langHint.setText(langText(settings.speechLanguage))
+        langChips.addChoice(context.getString(R.string.lang_en_google), "en-google")
+        langChips.addChoice(context.getString(R.string.lang_en), "en-offline")
+        langChips.addChoice(context.getString(R.string.lang_ta), "ta")
+        val current = when {
+            settings.speechLanguage == "ta" -> "ta"
+            settings.speechEngine == "offline" -> "en-offline"
+            else -> "en-google"
+        }
+        langChips.select(current)
+        langHint.setText(langText(current))
         langChips.setOnCheckedStateChangeListener { _, _ ->
-            val lang = langChips.selectedTag ?: "en"
-            settings.speechLanguage = lang
-            langHint.setText(langText(lang))
+            val choice = langChips.selectedTag ?: "en-google"
+            when (choice) {
+                "ta" -> { settings.speechLanguage = "ta"; settings.speechEngine = "google" }
+                "en-offline" -> { settings.speechLanguage = "en"; settings.speechEngine = "offline" }
+                else -> { settings.speechLanguage = "en"; settings.speechEngine = "google" }
+            }
+            langHint.setText(langText(choice))
         }
 
         view.findViewById<MaterialSwitch>(R.id.confirmSwitch).apply {
@@ -151,6 +161,9 @@ object AssistantSection {
         AiMode.OFFLINE -> R.string.mode_offline_hint
     }
 
-    private fun langText(lang: String) =
-        if (lang == "hi") R.string.lang_hi_hint else R.string.lang_en_hint
+    private fun langText(choice: String) = when (choice) {
+        "ta" -> R.string.lang_ta_hint
+        "en-offline" -> R.string.lang_en_hint
+        else -> R.string.lang_en_google_hint
+    }
 }

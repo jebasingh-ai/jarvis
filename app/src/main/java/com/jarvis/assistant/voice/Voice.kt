@@ -50,6 +50,15 @@ class Speaker(context: Context, private val offlineOnly: Boolean = false) {
         configurationError = null
         speakingWithSystem = false
         speakingWithKokoro = false
+        // Tamil: the English voices can't say it, so Android's own voice speaks, in Tamil.
+        system.language = if (settings.speechLanguage == "ta") java.util.Locale("ta", "IN") else null
+        if (settings.speechLanguage == "ta") {
+            usedSystem = true
+            speakingWithSystem = true
+            measurable = false
+            system.speak(text, onDone)
+            return
+        }
         if (offlineOnly || settings.aiMode == AiMode.OFFLINE) {
             if (kokoroReady) {
                 speakingWithKokoro = true
