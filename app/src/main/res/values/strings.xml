@@ -298,4 +298,11 @@
     <string name="backup_done">Backup saved.</string>
     <string name="backup_failed">The backup could not be completed.</string>
     <string name="backup_restored">Restored %1$d files. Jarvis will now close; open it again to finish.</string>
+
+    <string name="acc_test">Test phone control</string>
+    <string name="acc_copy">Copy</string>
+    <string name="acc_repair_setup">Automatic repair (optional)</string>
+    <string name="acc_repair_on">ON: Jarvis can reconnect phone control by itself.</string>
+    <string name="acc_repair_off">OFF: after an app update Jarvis can\'t reconnect phone control by itself, so you switch it off and on once by hand.</string>
+    <string name="acc_repair_explain">%1$s\n\nTo turn it on once and for all, connect the phone to a computer with USB debugging on and run this one line:\n\n%2$s\n\nAfter that Jarvis fixes a stuck phone control by itself, and can even switch it on for you. Nothing else changes.</string>
 </resources>

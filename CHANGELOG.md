@@ -4,6 +4,10 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
+### Version 7 (this fork)
+- **Phone control that stays connected**: Jarvis now watches for "On in Android but not connected" (a known Android quirk after an app update), sends a notification that opens the right screen, repairs it by itself after an update or whenever it sticks if it has the optional one-time `WRITE_SECURE_SETTINGS` permission, and can switch phone control on for you with it.
+- **Test phone control** button and a status block at the top of the shared diagnostic log: what Android says, what Jarvis sees, the phone model and Android version, and how the app last stopped (crash, low memory, force-stop...).
+
 ### Version 6 (this fork)
 - **Phone control status fixed**: the permissions card now tells "ON in Android, connecting" from "connected", re-checks every second, and has a **Fix** button. Jarvis waits up to 4 seconds for the accessibility service to connect before saying it can't control the phone. Connection and disconnection are written to the diagnostic log.
 - **"Open Gemini when I say Hey Jarvis" fixed**: Android hid the assistant app from Jarvis, so it never found it. The manifest now declares it, and Jarvis tries the default assistant, then the Gemini app, then the Google app, and logs which worked.

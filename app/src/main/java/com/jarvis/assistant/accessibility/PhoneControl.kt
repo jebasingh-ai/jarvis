@@ -14,6 +14,79 @@ object PhoneControl {
         list.split(':').any { it.equals(full, ignoreCase = true) || it.equals(short, ignoreCase = true) }
     }.getOrDefault(false)
 
+    private fun names(context: Context) = listOf(
+        "${context.packageName}/${JarvisAccessibilityService::class.java.name}",
+        "${context.packageName}/.accessibility.JarvisAccessibilityService",
+    )
+
+    /** Whether Jarvis was given the one-time permission that lets it switch its own phone control off and on again (see the guide). */
+    fun canRepair(context: Context): Boolean =
+        context.checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    /**
+     * Switches Jarvis's phone control off and on again in Android's settings, which makes Android connect it afresh. This is what a person
+     * does by hand when it is "On" but not working (it often happens after the app is updated). Needs the one-time permission; false if
+     * Jarvis doesn't have it. Call from a background thread.
+     */
+    fun repair(context: Context, alsoEnable: Boolean = false): Boolean {
+        if (!canRepair(context)) return false
+        return runCatching {
+            val cr = context.contentResolver
+            val mine = names(context)
+            val all = Settings.Secure.getString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty().split(':').filter { it.isNotBlank() }
+            val others = all.filterNot { c -> mine.any { it.equals(c, ignoreCase = true) } }
+            val wasOn = all.size != others.size
+            if (wasOn) {
+                Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, others.joinToString(":"))
+                Thread.sleep(800)
+            }
+            if (wasOn || alsoEnable) {
+                Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, (others + mine.first()).joinToString(":"))
+                Settings.Secure.putInt(cr, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
+            }
+            com.jarvis.assistant.util.DiagLog.add("a11y", "repaired phone control (was on=$wasOn)")
+            true
+        }.getOrElse { com.jarvis.assistant.util.DiagLog.add("a11y", "repair failed: ${it.javaClass.simpleName}"); false }
+    }
+
+    /** A plain-text status for the "Test" button and the diagnostic log: what Android says, and how the app has been exiting. */
+    fun report(context: Context): String {
+        val sb = StringBuilder()
+        sb.append("Phone control switched on in Android: ").append(if (enabledInAndroid(context)) "yes" else "no").append('\n')
+        sb.append("Phone control connected to Jarvis: ").append(if (connected) "yes" else "NO").append('\n')
+        sb.append("Self-repair permission (WRITE_SECURE_SETTINGS): ").append(if (canRepair(context)) "granted" else "not granted").append('\n')
+        sb.append("Show over other apps: ").append(if (Settings.canDrawOverlays(context)) "yes" else "no").append('\n')
+        sb.append("Phone: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}, Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})\n")
+        sb.append("App: ").append(runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()).append('\n')
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            val exits = runCatching {
+                context.getSystemService(android.app.ActivityManager::class.java).getHistoricalProcessExitReasons(context.packageName, 0, 6)
+            }.getOrNull().orEmpty()
+            if (exits.isNotEmpty()) {
+                sb.append("How Jarvis last stopped (newest first):\n")
+                val fmt = java.text.SimpleDateFormat("MM-dd HH:mm:ss", java.util.Locale.US)
+                exits.forEach { e -> sb.append("  ${fmt.format(java.util.Date(e.timestamp))} ${reasonName(e.reason)} ${e.description.orEmpty().take(80)}\n") }
+            }
+        }
+        com.jarvis.assistant.CrashReporter.pending(context)?.let { sb.append("\nLast crash:\n").append(it.take(2500)).append('\n') }
+        return sb.toString()
+    }
+
+    private fun reasonName(r: Int) = when (r) {
+        android.app.ApplicationExitInfo.REASON_CRASH -> "CRASH"
+        android.app.ApplicationExitInfo.REASON_CRASH_NATIVE -> "NATIVE CRASH"
+        android.app.ApplicationExitInfo.REASON_ANR -> "NOT RESPONDING"
+        android.app.ApplicationExitInfo.REASON_LOW_MEMORY -> "low memory"
+        android.app.ApplicationExitInfo.REASON_USER_REQUESTED -> "stopped by user"
+        android.app.ApplicationExitInfo.REASON_USER_STOPPED -> "force-stopped"
+        android.app.ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "excessive resource use"
+        android.app.ApplicationExitInfo.REASON_DEPENDENCY_DIED -> "dependency died"
+        android.app.ApplicationExitInfo.REASON_SIGNALED -> "killed"
+        android.app.ApplicationExitInfo.REASON_PACKAGE_UPDATED -> "app updated"
+        android.app.ApplicationExitInfo.REASON_OTHER -> "other"
+        else -> "reason $r"
+    }
+
     /** Connected and ready to use. */
     val connected: Boolean get() = JarvisAccessibilityService.instance != null
 

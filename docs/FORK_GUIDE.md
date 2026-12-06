@@ -13,6 +13,22 @@ You need a computer, a free GitHub account and an Android phone.
    - *Full-screen pop-ups*, *Exact alarms* and *Keep Jarvis running in the background*.
 7. **Teach it your voice** in **Settings → My voice**.
 
+## After every update: reconnect phone control (once)
+
+Android sometimes leaves Jarvis's phone control shown as **On** but not actually connected after the app is updated. Symptoms: "I can't control the phone yet", no unlock, no tapping. The fix takes ten seconds:
+
+1. Open **Settings → Accessibility → Installed/Downloaded apps → Jarvis phone control**.
+2. Switch it **Off**, then **On** again, and allow.
+3. In Jarvis, **Settings → Access and permissions** shows **Phone control ON** within a few seconds.
+
+Jarvis watches for this and sends a notification ("Phone control needs reconnecting") that takes you straight there. The **Test phone control** button shows exactly what Android and Jarvis each report.
+
+**Make it automatic (optional, once):** connect the phone to a computer with USB debugging on and run
+
+    adb shell pm grant com.jarvis.assistant android.permission.WRITE_SECURE_SETTINGS
+
+From then on Jarvis switches its own phone control off and on again whenever it gets stuck (and right after every update), and can switch it on for you.
+
 ## If something doesn't work
 
 - Open **Settings → Access and permissions**. A line showing OFF is the usual cause (for example "I can't control the phone yet" means Phone control is OFF).

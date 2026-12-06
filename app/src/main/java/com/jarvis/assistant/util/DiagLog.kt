@@ -39,7 +39,7 @@ object DiagLog {
 
     /** Opens Android's share sheet with the log as text. */
     fun share(context: Context) {
-        val text = read(context).ifBlank { "The log is empty." }
+        val text = "STATUS\n" + runCatching { com.jarvis.assistant.accessibility.PhoneControl.report(context) }.getOrDefault("(no status)") + "\nLOG\n" + read(context).ifBlank { "The log is empty." }
         val send = Intent(Intent.ACTION_SEND).setType("text/plain")
             .putExtra(Intent.EXTRA_SUBJECT, "Jarvis diagnostic log").putExtra(Intent.EXTRA_TEXT, text)
         context.startActivity(Intent.createChooser(send, "Share diagnostic log").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

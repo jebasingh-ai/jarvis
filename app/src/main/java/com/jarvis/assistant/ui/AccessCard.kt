@@ -91,6 +91,32 @@ object AccessCard {
             refresh()
             refresh
         }
+        // A button that shows exactly what Android and Jarvis each think, which is what is needed to find out why phone control isn't working.
+        box.addView(Button(context).apply {
+            text = context.getString(R.string.acc_test)
+            setOnClickListener {
+                val report = com.jarvis.assistant.accessibility.PhoneControl.report(context)
+                AlertDialog.Builder(context).setTitle(R.string.acc_test).setMessage(report)
+                    .setPositiveButton(android.R.string.ok, null)
+                    .setNeutralButton(R.string.acc_copy) { _, _ ->
+                        context.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("Jarvis status", report))
+                    }.show()
+            }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(context, 12) })
+        box.addView(Button(context).apply {
+            text = context.getString(R.string.acc_repair_setup)
+            setOnClickListener {
+                val command = "adb shell pm grant ${context.packageName} android.permission.WRITE_SECURE_SETTINGS"
+                val state = context.getString(if (com.jarvis.assistant.accessibility.PhoneControl.canRepair(context)) R.string.acc_repair_on else R.string.acc_repair_off)
+                AlertDialog.Builder(context).setTitle(R.string.acc_repair_setup)
+                    .setMessage(context.getString(R.string.acc_repair_explain, state, command))
+                    .setPositiveButton(android.R.string.ok, null)
+                    .setNeutralButton(R.string.acc_copy) { _, _ ->
+                        context.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("adb command", command))
+                    }.show()
+            }
+        })
+
         val all = { refreshers.forEach { it() } }
         // Re-check every second while the screen is showing, so a permission switched on a moment ago shows up without leaving the screen.
         val tick = object : Runnable {

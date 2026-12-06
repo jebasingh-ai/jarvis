@@ -18,6 +18,7 @@ import android.os.Build
 import com.jarvis.assistant.ui.HudActivity
 import com.jarvis.assistant.util.Hud
 import com.jarvis.assistant.util.DiagLog
+import com.jarvis.assistant.accessibility.PhoneControl
 import com.jarvis.assistant.util.Chime
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -218,6 +219,54 @@ class JarvisService : Service() {
         }
         running = true
         resumeListening()
+        main.postDelayed(phoneControlWatchdog, 12_000)
+    }
+
+    /**
+     * Keeps an eye on phone control. If Android says it is on but it never connects (it can happen after an update), Jarvis repairs it
+     * itself when it has the one-time permission, and otherwise sends a notification that takes the person to the right screen.
+     */
+    private val phoneControlWatchdog = object : Runnable {
+        private var badSince = 0L
+        private var lastNotice = 0L
+        override fun run() {
+            if (destroyed) return
+            val now = SystemClock.elapsedRealtime()
+            val enabled = PhoneControl.enabledInAndroid(this@JarvisService)
+            if (PhoneControl.connected) {
+                badSince = 0L
+            } else if (enabled) {
+                if (badSince == 0L) badSince = now
+                if (now - badSince > 15_000) {
+                    DiagLog.add("a11y", "on in Android but not connected for ${(now - badSince) / 1000}s")
+                    if (PhoneControl.canRepair(this@JarvisService)) {
+                        Thread { PhoneControl.repair(this@JarvisService) }.start()
+                        badSince = now + 60_000
+                    } else if (lastNotice == 0L || now - lastNotice > 30 * 60_000L) {
+                        lastNotice = now
+                        notifyPhoneControl("Phone control needs reconnecting", "It is switched on but not connected. Tap, open Jarvis phone control, switch it off, then on.")
+                    }
+                }
+            } else if (settings.switchedOn && (lastNotice == 0L || now - lastNotice > 6 * 3_600_000L)) {
+                lastNotice = now
+                if (PhoneControl.canRepair(this@JarvisService)) Thread { PhoneControl.repair(this@JarvisService, alsoEnable = true) }.start()
+                else notifyPhoneControl("Turn on phone control", "Jarvis can't tap or type for you until Phone control is switched on. Tap to do it.")
+            }
+            main.postDelayed(this, 10_000)
+        }
+    }
+
+    private fun notifyPhoneControl(title: String, text: String) {
+        runCatching {
+            val nm = getSystemService(NotificationManager::class.java)
+            nm.createNotificationChannel(NotificationChannel(CHANNEL_ATTENTION, "Jarvis needs attention", NotificationManager.IMPORTANCE_HIGH))
+            val open = PendingIntent.getActivity(this, 21, Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
+            nm.notify(
+                ATTENTION_NOTIFICATION_ID,
+                NotificationCompat.Builder(this, CHANNEL_ATTENTION).setSmallIcon(R.drawable.ic_stat_jarvis).setContentTitle(title).setContentText(text)
+                    .setStyle(NotificationCompat.BigTextStyle().bigText(text)).setContentIntent(open).setAutoCancel(true).setPriority(NotificationCompat.PRIORITY_HIGH).build(),
+            )
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -1647,6 +1696,8 @@ class JarvisService : Service() {
         private const val CHANNEL_STANDBY = "jarvis_standby"
         private const val CHANNEL_WAKE = "jarvis_wake"
         private const val CHANNEL_REMINDER = "jarvis_reminders"
+        private const val CHANNEL_ATTENTION = "jarvis_attention"
+        private const val ATTENTION_NOTIFICATION_ID = 8
         const val WAKE_NOTIFICATION_ID = 7
         private const val NOTIFICATION_ID = 1
         const val ACTION_RUN = "com.jarvis.assistant.RUN"
