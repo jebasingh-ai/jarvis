@@ -38,8 +38,9 @@ object VoiceCard {
         box.addView(label(context.getString(R.string.voice_hint), 12f, dim, 0))
         val status = label("", 13f, context.getColor(R.color.text), 10)
         fun refresh() {
+            val recorded = java.io.File(context.filesDir, "wake_templates.bin").exists()
             val n = settings.learnedWakePhrases.size
-            status.text = if (n == 0) context.getString(R.string.voice_none) else context.getString(R.string.voice_learned, n)
+            status.text = if (!recorded && n == 0) context.getString(R.string.voice_none) else context.getString(R.string.voice_learned, if (recorded) 6 else 0, n)
         }
         refresh()
         box.addView(status)
@@ -79,9 +80,17 @@ object VoiceCard {
 
         val forget = Button(context).apply {
             text = context.getString(R.string.voice_forget)
-            setOnClickListener { settings.learnedWakePhrases = emptySet(); JarvisService.start(context, JarvisService.ACTION_WAKE_SETTINGS); refresh() }
+            setOnClickListener { settings.learnedWakePhrases = emptySet(); JarvisService.start(context, JarvisService.ACTION_FORGET_VOICE); refresh() }
         }
         box.addView(forget)
+
+        val gemini = android.widget.Switch(context).apply {
+            text = context.getString(R.string.wake_gemini)
+            setTextColor(context.getColor(R.color.text))
+            isChecked = settings.wakeOpensGemini
+            setOnCheckedChangeListener { _, checked -> settings.wakeOpensGemini = checked }
+        }
+        box.addView(gemini, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(context, 14) })
 
         box.addView(label(context.getString(R.string.diag_hint), 12f, dim, 16))
         val share = Button(context).apply {

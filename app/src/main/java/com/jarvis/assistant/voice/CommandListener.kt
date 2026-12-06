@@ -27,7 +27,12 @@ class CommandListener(private val context: Context) {
      * [hints] are words the person is likely to say (app names, "Jarvis"). Android 13+ uses them to prefer those words, which
      * fixes most "open <app>" mix-ups with accents.
      */
-    fun listen(language: String?, hints: List<String>, onResult: (String?) -> Unit) {
+    fun listen(language: String?, hints: List<String>, onResult: (String?) -> Unit) = listen(language, hints, null, null, onResult)
+
+    /**
+     * Same, and also reports the words as they are being said ([onPartial], the live caption) and how loud the voice is ([onLevel], 0 to 1).
+     */
+    fun listen(language: String?, hints: List<String>, onPartial: ((String) -> Unit)?, onLevel: ((Float) -> Unit)?, onResult: (String?) -> Unit) {
         cancel()
         if (!SpeechRecognizer.isRecognitionAvailable(context)) { onResult(null); return }
         val r = SpeechRecognizer.createSpeechRecognizer(context)
@@ -53,15 +58,19 @@ class CommandListener(private val context: Context) {
             override fun onError(error: Int) = deliver(null)
             override fun onReadyForSpeech(params: Bundle?) = Unit
             override fun onBeginningOfSpeech() = Unit
-            override fun onRmsChanged(rmsdB: Float) = Unit
+            override fun onRmsChanged(rmsdB: Float) { onLevel?.invoke(((rmsdB + 2f) / 12f).coerceIn(0f, 1f)) }
             override fun onBufferReceived(buffer: ByteArray?) = Unit
             override fun onEndOfSpeech() = Unit
-            override fun onPartialResults(partialResults: Bundle?) = Unit
+            override fun onPartialResults(partialResults: Bundle?) {
+                val text = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                if (!text.isNullOrBlank()) onPartial?.invoke(text)
+            }
             override fun onEvent(eventType: Int, params: Bundle?) = Unit
         })
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+            .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
             .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1300L)
         if (language != null) {

@@ -20,6 +20,8 @@ object Hud {
 
     fun show(title: String) { active = true; this.title = title; heard = ""; reply = ""; changed() }
     fun status(title: String) { this.title = title; changed() }
+    /** The words as they are being spoken (the live caption). */
+    fun caption(text: String) { if (text != heard) { heard = text; changed() } }
     fun heard(text: String) { heard = text; title = "Working…"; changed() }
     fun reply(text: String) { reply = text; title = "Jarvis"; changed() }
     fun hide() { active = false; changed() }

@@ -27,6 +27,41 @@ class SettingsFragment : Fragment() {
     private var _ui: FragmentSettingsBinding? = null
     private val ui get() = _ui!!
     private lateinit var settings: Settings
+    private var refreshAccess: (() -> Unit)? = null
+    private var backupPassword: CharArray? = null
+    private var restoreUri: android.net.Uri? = null
+
+    private val createBackup = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        val pw = backupPassword
+        backupPassword = null
+        if (uri == null || pw == null) return@registerForActivityResult
+        Thread {
+            val ok = runCatching {
+                val bytes = com.jarvis.assistant.BackupManager.create(requireContext(), pw)
+                requireContext().contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: error("no output")
+            }.isSuccess
+            activity?.runOnUiThread { android.widget.Toast.makeText(context, if (ok) R.string.backup_done else R.string.backup_failed, android.widget.Toast.LENGTH_LONG).show() }
+        }.start()
+    }
+
+    private val openBackup = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        restoreUri = uri
+        BackupCard.askPassword(requireContext(), R.string.backup_enter_password) { pw ->
+            Thread {
+                val result = runCatching {
+                    val bytes = requireContext().contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("cannot read the file")
+                    com.jarvis.assistant.BackupManager.restore(requireContext(), bytes, pw)
+                }
+                activity?.runOnUiThread {
+                    result.onSuccess { n ->
+                        android.widget.Toast.makeText(context, getString(R.string.backup_restored, n), android.widget.Toast.LENGTH_LONG).show()
+                        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 2500)
+                    }.onFailure { android.widget.Toast.makeText(context, it.message ?: getString(R.string.backup_failed), android.widget.Toast.LENGTH_LONG).show() }
+                }
+            }.start()
+        }
+    }
     private val refreshers = mutableListOf<() -> Unit>()
     private var preview: Speaker? = null
     private val onDownload: () -> Unit = { refreshers.forEach { it() } }
@@ -104,7 +139,11 @@ class SettingsFragment : Fragment() {
         runCatching {
             refreshers += AssistantSection.attach(requireContext(), settings, ui.scroll.getChildAt(0) as ViewGroup)
         }.onFailure { android.util.Log.e("Settings", "could not add the Assistant section", it) }
-        (ui.root.getChildAt(0) as? android.widget.LinearLayout)?.let { VoiceCard.addTo(it, requireContext(), settings); UnlockCard.addTo(it, requireContext(), settings) }
+        (ui.root.getChildAt(0) as? android.widget.LinearLayout)?.let { refreshAccess = AccessCard.addTo(it, requireContext()); VoiceCard.addTo(it, requireContext(), settings); UnlockCard.addTo(it, requireContext(), settings)
+            BackupCard.addTo(it, requireContext(),
+                onBackup = { BackupCard.askPassword(requireContext(), R.string.backup_set_password) { pw -> backupPassword = pw; createBackup.launch("jarvis-backup-" + java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()) + ".jvb") } },
+                onRestore = { openBackup.launch(arrayOf("*/*")) })
+        }
         return ui.root
     }
 
@@ -134,6 +173,7 @@ class SettingsFragment : Fragment() {
     }
 
     override fun onResume() {
+        refreshAccess?.invoke()
         super.onResume()
         Kokoro.warmUp(requireContext()) // so Preview responds quickly
         Downloads.listen(onDownload)

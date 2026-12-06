@@ -13,7 +13,7 @@ Say *"Hey Jarvis, text Mum I'm on my way"* and Jarvis opens the app, finds the c
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.0-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
 
 
-[Download](#install) · [Features](#features) · [How it works](#how-it-works) · [Contributing](CONTRIBUTING.md)
+[About this fork](#about-this-fork) · [Download](#install) · [Features](#features) · [How it works](#how-it-works) · [Contributing](CONTRIBUTING.md)
 
 <br />
 
@@ -28,6 +28,7 @@ Say *"Hey Jarvis, text Mum I'm on my way"* and Jarvis opens the app, finds the c
 
 ## Table of contents
 
+- [About this fork](#about-this-fork)
 - [Why Jarvis?](#why-jarvis)
 - [Features](#features)
 - [Install](#install)
@@ -43,6 +44,42 @@ Say *"Hey Jarvis, text Mum I'm on my way"* and Jarvis opens the app, finds the c
 - [Contributing](#contributing)
 - [Acknowledgements](#acknowledgements)
 - [License](#license)
+
+## About this fork
+
+This is a personal fork of [judejulius/jarvis](https://github.com/judejulius/jarvis) (MIT licence, © Mohammad Joud Julius), maintained by
+[jebasingh-ai](https://github.com/jebasingh-ai). It keeps every feature of the original and adds the following.
+
+**Voice**
+- The command after "Hey Jarvis" is heard by Google's recogniser set to **English (India)**, with your app and contact names as hints. The offline recogniser is the fallback when there is no internet. Hindi is removed and the language never switches by itself; Tamil is an option (replies are spoken in Android's Tamil voice).
+- A chime, a short buzz, the screen waking and a **pop-up over the lock screen** when you call Jarvis.
+- **Teach Jarvis my voice** (Settings): record "Hey Jarvis" and "Jarvis" three times each. Jarvis keeps a sound fingerprint of your own voice and matches what you say against it (dynamic time warping), so any accent or pronunciation works. It also learns how the speech recogniser spells you. Many accent spellings of "Jarvis" are built in too.
+- The conversation stays open (listening quietly) until you say "stop" or ten minutes pass. "Hey Jarvis" or "stop" during a task stops it at once.
+- Optional: the wake word can **open Gemini** instead of Jarvis.
+
+**Knowing things**
+- **Live internet knowledge for every model, including the small one on the phone:** web results, Google News, Wikipedia, weather (Open-Meteo) and the text of the top pages are put in front of the model with your question. The agent also has a `web_search` tool.
+- **Online model first.** The on-phone model is used only when there is no internet or the online model can't be reached ("Offline only" is still available).
+
+**Doing things**
+- Anything that asks Jarvis to *do* something goes to the phone agent, which is told never to say "I can't"; chat replies that refuse are handed to it.
+- **Phone unlock:** "Hey Jarvis, unlock the phone" wakes the screen, dismisses a swipe lock and types a saved PIN (encrypted with the Android Keystore; optional).
+- **Wi-Fi, mobile data, Bluetooth, airplane mode, hotspot, location, Do Not Disturb, auto-rotate, battery saver, dark theme, NFC** by voice, offline, with no AI model.
+- **Calls** go straight through; Jarvis asks only when several contacts sound alike. Tamil names (English or Tamil script) are matched by sound.
+- **Scheduling that works offline:** "call Rahul tomorrow at 5 pm and tell him I'll be late"; "at 6 am turn on Wi-Fi" (unlocks, does it, locks again); "remind me every day at 8 to take my tablet"; "what's scheduled?".
+- **Gym log:** "today I did bench press 40 kg and deadlift 100 kg"; later, "how much bench press did I do last time?" Jarvis tells you, says how long you have been at that weight and when to add more, and sets a reminder for next week.
+- **Email:** summarise the inbox, and write mail (Jarvis reads the draft back and sends only after you say yes).
+- **Backup and restore** (Settings): one password-protected file with everything Jarvis knows, for a new phone.
+
+**Look and behaviour**
+- A glass-and-HUD design: a glowing arc-reactor, frosted translucent cards, electric blue (#7DF9FF).
+- A quiet standby notification (its buttons appear only while you talk to Jarvis). Android always shows a microphone indicator while an app listens, and lists it in "Active apps"; only the phone's built-in assistant can avoid that.
+- **Access and permissions** card in Settings (phone control, show over the lock screen, full-screen pop-ups, exact alarms, battery), and a shareable **diagnostic log**.
+
+**Build**
+- The GitHub build now builds the on-device model runtime (so the offline Qwen option is available) and signs debug builds with a fixed key, so updates install over the old app and keep settings and the accessibility permission.
+
+See [CHANGELOG.md](CHANGELOG.md) and [docs/FORK_GUIDE.md](docs/FORK_GUIDE.md) (a step-by-step guide to building and installing this fork).
 
 ## Why Jarvis?
 
@@ -68,7 +105,7 @@ Phone assistants can answer questions, but most of them can't use your apps for 
 - Taps, long-presses, types, scrolls, swipes, presses Back/Home and opens apps.
 - Can take screenshots for vision models when the screen text isn't enough.
 - Asks you a spoken question when it needs to, for example *"Which Sarah, Sarah Jones or Sarah Lee?"*
-- Wakes the screen and asks you to unlock when the phone is locked.
+- Wakes the screen and unlocks the phone for you when it is locked (swipe lock, or a saved PIN; see Phone unlock in Settings).
 
 ### Show me how
 
@@ -264,7 +301,11 @@ app/src/main/java/com/jarvis/assistant/
 - **Task history** stores action descriptions locally when **Remember what tasks I have done** is enabled. Related task titles can be shared with a cloud model if you enable cloud memory sharing. Replay steps stay on the device.
 - **Upgrading an existing profile.** Re-enter its API key once so Jarvis can associate the credential with the selected provider and server. Update saved HTTP model or voice URLs to HTTPS.
 - **API keys** are stored in the app's private storage and only sent to the provider they belong to.
-- **Confirming actions.** Contact calls can use a single spoken confirmation for a specific number. Jarvis asks you to complete ambiguous controls, sends, and purchases on the phone.
+- **Confirming actions.** In this fork a call to one matching contact goes straight through; Jarvis asks "which one?" only when several fit. Messages and emails are sent only after you say yes aloud; payments, purchases and deletions still need your own tap.
+- **Internet knowledge (this fork).** To answer a question Jarvis sends the question text to a web search (DuckDuckGo or Bing), Google News, Wikipedia and Open-Meteo, and fetches the top pages. Nothing is sent in Offline-only mode.
+- **Speech (this fork).** The command after "Hey Jarvis" is transcribed by Google's recogniser while online (not while the phone is locked, nor in Offline-only mode).
+- **Unlock PIN (this fork).** If you save it, it is encrypted with a key in the Android Keystore and used only to type into your lock screen. It is not included in backups.
+- **Diagnostic log (this fork)** lists what Jarvis heard and did. It stays on the phone until you choose to share it.
 - **Safety rules.** Jarvis is told to ask before payments, purchases, deletions or security changes, to ask when a contact is ambiguous, and to treat text on screen as content, not instructions. These rules live in the prompt, and **models can still make mistakes**. Watch what it does until you trust it. You can stop a task at any time from the task island or the notification.
 
 Found a security problem? Please see [SECURITY.md](SECURITY.md).
@@ -272,7 +313,7 @@ Found a security problem? Please see [SECURITY.md](SECURITY.md).
 ## Limitations
 
 - **Android only.** iOS doesn't allow one app to control others.
-- **The phone must be unlocked** for Jarvis to act. Android doesn't allow accessibility actions behind the lock screen.
+- **The phone must be unlocked for Jarvis to act on it.** In this fork Jarvis unlocks it itself (swipe lock, or a PIN you saved). Pattern and fingerprint locks can't be done by an app. Anyone who can say "Hey Jarvis" near the phone could unlock it, so turn Phone unlock off if that worries you.
 - **Wake word accuracy** was measured with synthetic speech (18/18 detected, 0/60 false alarms on sound-alike phrases). Real rooms are noisier. The mic button and the notification's *Talk* button always work.
 - **Android 14+** may block a microphone service from starting at boot. If so, open the app once.
 - **Interrupting** works best on phones with good echo cancellation (most recent phones). With the speaker very loud, "stop" may occasionally need repeating; tapping the island always works.
@@ -314,7 +355,7 @@ The voice and speech models aren't included in this repository. The app download
 
 ## License
 
-[MIT](LICENSE). Use it, change it and share it.
+[MIT](LICENSE). Use it, change it and share it. The original work is © Mohammad Joud Julius; the changes in this fork are © 2026 jebasingh-ai, under the same licence.
 
 <div align="center">
 <br />

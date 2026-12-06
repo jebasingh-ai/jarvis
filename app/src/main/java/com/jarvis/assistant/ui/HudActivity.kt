@@ -33,6 +33,7 @@ class HudActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        getSystemService(android.app.NotificationManager::class.java).cancel(com.jarvis.assistant.service.JarvisService.WAKE_NOTIFICATION_ID)
         if (android.os.Build.VERSION.SDK_INT >= 27) {
             setShowWhenLocked(true)
             setTurnScreenOn(true)

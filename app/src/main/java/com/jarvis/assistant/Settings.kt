@@ -280,6 +280,11 @@ class Settings(context: Context) {
         get() = prefs.getStringSet("learned_wake", emptySet()) ?: emptySet()
         set(v) = prefs.edit().putStringSet("learned_wake", v.take(30).toSet()).apply()
 
+    /** When true, saying the wake word opens the Gemini assistant instead of Jarvis. */
+    var wakeOpensGemini: Boolean
+        get() = prefs.getBoolean("wake_gemini", false)
+        set(v) = prefs.edit().putBoolean("wake_gemini", v).apply()
+
     /** Ask before placing calls or sending messages. */
     var confirmSensitive: Boolean
         get() = prefs.getBoolean("confirm_sensitive", true)

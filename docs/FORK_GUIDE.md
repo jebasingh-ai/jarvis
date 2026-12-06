@@ -1,0 +1,20 @@
+# Building and installing this fork (no coding needed)
+
+You need a computer, a free GitHub account and an Android phone.
+
+1. **Fork.** Open this repository on GitHub and press **Fork**. This makes your own copy.
+2. **Change what you need.** Upload changed files with **Add file → Upload files** (drag the folders from an unzipped download), then **Commit changes**.
+3. **Build.** Open the **Actions** tab. If asked, press the green button to enable workflows. A build called *Build Jarvis APK* starts by itself, or choose it and press **Run workflow**. The first build takes 20 to 45 minutes because it builds the offline model engine; later builds are much faster.
+4. **Download.** When the build shows a green tick, open it and download **jarvis-debug-apk** from *Artifacts*. Unzip it and send the `.apk` file to your phone.
+5. **Install.** The first time you must **uninstall any older Jarvis** first (the signing key changed). After that, updates install straight over the old app and keep your settings.
+6. **Set up.** Open Jarvis, follow the setup, then open **Settings → Access and permissions** and turn every line ON:
+   - *Phone control (Accessibility)*: lets Jarvis tap and type for you.
+   - *Show over the lock screen and other apps*: lets the pop-up and unlock screen appear when the phone is locked.
+   - *Full-screen pop-ups*, *Exact alarms* and *Keep Jarvis running in the background*.
+7. **Teach it your voice** in **Settings → My voice**.
+
+## If something doesn't work
+
+- Open **Settings → Access and permissions**. A line showing OFF is the usual cause (for example "I can't control the phone yet" means Phone control is OFF).
+- Try the thing that failed, then open **Settings → My voice → Share diagnostic log** and send the log to the person helping you.
+- Some phone makers (Xiaomi, Oppo, Vivo, Realme, Samsung) stop background apps. Turn on *Keep Jarvis running in the background*, and in the phone's own settings allow *Autostart* / *No restrictions* for Jarvis.

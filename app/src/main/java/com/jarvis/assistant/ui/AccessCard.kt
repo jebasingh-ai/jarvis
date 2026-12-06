@@ -1,0 +1,87 @@
+package com.jarvis.assistant.ui
+
+import android.app.AlarmManager
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
+import android.util.TypedValue
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
+import com.jarvis.assistant.R
+import com.jarvis.assistant.accessibility.JarvisAccessibilityService
+
+/**
+ * Shows which of the permissions Jarvis needs are on, with a button for each one that is off. Most "it didn't work" problems (no pop-up
+ * on the lock screen, can't unlock, "I can't control the phone yet") are one of these being off, so they are all in one place.
+ */
+object AccessCard {
+    private class Row(val title: Int, val ok: () -> Boolean, val fix: (Context) -> Intent)
+
+    private fun dp(context: Context, v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), context.resources.displayMetrics).toInt()
+
+    /** Adds the card to [parent]; the returned function re-checks the permissions (call it when the screen comes back). */
+    fun addTo(parent: LinearLayout, context: Context): () -> Unit {
+        val rows = buildList {
+            add(Row(R.string.acc_phone_control, { JarvisAccessibilityService.instance != null }) { Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS) })
+            add(Row(R.string.acc_overlay, { Settings.canDrawOverlays(context) }) {
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${it.packageName}"))
+            })
+            if (Build.VERSION.SDK_INT >= 34) add(Row(R.string.acc_fullscreen, { context.getSystemService(NotificationManager::class.java).canUseFullScreenIntent() }) {
+                Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:${it.packageName}"))
+            })
+            if (Build.VERSION.SDK_INT >= 31) add(Row(R.string.acc_alarms, { context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms() }) {
+                Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${it.packageName}"))
+            })
+            add(Row(R.string.acc_battery, { context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName) }) {
+                Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${it.packageName}"))
+            })
+        }
+
+        parent.addView(TextView(context).apply {
+            text = context.getString(R.string.acc_title)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextColor(context.getColor(R.color.accent))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(context, 24) }
+        })
+        val box = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 12))
+            setBackgroundResource(R.drawable.bg_unlock_card)
+        }
+        parent.addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(context, 8) })
+        box.addView(TextView(context).apply {
+            text = context.getString(R.string.acc_hint)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextColor(context.getColor(R.color.text_dim))
+        })
+
+        val refreshers = rows.map { row ->
+            val line = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
+            val label = TextView(context).apply {
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                setTextColor(context.getColor(R.color.text))
+            }
+            val button = Button(context).apply {
+                text = context.getString(R.string.acc_allow)
+                setOnClickListener { runCatching { context.startActivity(row.fix(context).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+            }
+            line.addView(label, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            line.addView(button)
+            box.addView(line, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(context, 8) })
+            val refresh = {
+                val on = runCatching { row.ok() }.getOrDefault(false)
+                label.text = context.getString(row.title) + "  " + context.getString(if (on) R.string.acc_on else R.string.acc_off)
+                button.visibility = if (on) android.view.View.GONE else android.view.View.VISIBLE
+            }
+            refresh()
+            refresh
+        }
+        return { refreshers.forEach { it() } }
+    }
+}

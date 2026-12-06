@@ -200,6 +200,7 @@ class PhoneAgent(
                         if (it == "Tapped by you.") host.onIrreversible()
                     }
                 }
+                "web_search" -> com.jarvis.assistant.ai.WebKnowledge.search(a.getString("query"))
                 "long_press" -> a11y.longPress(a.getInt("element_id"))
                 "tap_point" -> a11y.tapPoint(a.getInt("x"), a.getInt("y"))
                 "swipe" -> a11y.swipe(a.getInt("x1"), a.getInt("y1"), a.getInt("x2"), a.getInt("y2"))
@@ -382,6 +383,7 @@ COMPLETION:
                     required = listOf("text"),
                 )
             ))
+            add(ToolSpec("web_search", "Search the internet (web, news, Wikipedia, weather) for current information and read the top pages.", obj("query" to str("What to look up."), required = listOf("query"))))
             if (!onPhone) {
                 add(ToolSpec("long_press", "Press and hold an on-screen element.", obj("element_id" to int("Element id from the latest screen."), required = listOf("element_id"))))
                 add(ToolSpec(

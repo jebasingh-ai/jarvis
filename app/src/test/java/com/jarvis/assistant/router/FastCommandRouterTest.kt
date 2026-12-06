@@ -239,4 +239,18 @@ class FastCommandRouterTest {
         // a plain call still calls straight away
         assertEquals(FastCommand.CallContact("rahul"), p("call rahul"))
     }
+
+    @Test fun remindersAndScheduledTasks() {
+        val r = p("remind me to take my tablet at 8 pm") as FastCommand.Remind
+        assertEquals("take my tablet", r.text)
+        val d = p("remind me every day at 7 am to drink water") as FastCommand.Remind
+        assertEquals("drink water", d.text); assertTrue(d.repeatDaily)
+        val a = p("at 6 am turn on wifi") as FastCommand.ScheduleTask
+        assertEquals("turn on wifi", a.text)
+        val b = p("turn off mobile data tomorrow at 11 pm") as FastCommand.ScheduleTask
+        assertEquals("turn off mobile data", b.text)
+        assertEquals(FastCommand.ListScheduled, p("what's scheduled"))
+        assertTrue(p("set alarm at 6 am") is FastCommand.SetAlarm)
+        assertEquals(FastCommand.OpenCamera, p("open camera"))
+    }
 }

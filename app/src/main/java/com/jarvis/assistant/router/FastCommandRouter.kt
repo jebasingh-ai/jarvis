@@ -63,6 +63,49 @@ object FastCommandRouter {
     private val TOGGLE_PAGES = setOf("wifi", "bluetooth", "airplane", "hotspot", "data", "location", "dnd", "rotate", "batterysaver", "dark", "nfc")
     private val TOGGLE_OK = setOf("turn", "switch", "on", "off", "enable", "disable", "the", "wifi", "wi", "fi", "bluetooth", "airplane", "flight", "mode", "hotspot", "mobile", "data", "location", "gps", "do", "not", "disturb", "dnd", "auto", "rotate", "rotation", "battery", "saver", "power", "saving", "dark", "mode", "theme", "nfc", "karo", "kar", "do", "chalu", "band", "shuru", "kholo")
 
+    private val WORKOUT_LOG_START = setOf("today", "yesterday", "i", "log", "logged", "record", "my", "gym", "workout", "did", "put", "lifted", "add", "added", "bench", "deadlift", "squat")
+    private val WORKOUT_QUERY = Regex("""\b(last time|previous|last week|last session|before|how much|what weight|which weight|how many kg|progress)\b""")
+    private val WORKOUT_WORDS = Regex("""\b(bench|deadlift|squat|press|curl|row|pull ?up|pulldown|lift|lifted|workout|gym|weights?|kg)\b""")
+
+    /** Gym talk: weights to log, or a question about what was lifted before. */
+    private fun workout(t: String, raw: String): FastCommand? {
+        val hasWeight = Regex("""\d\s*(?:kg|kgs|kilo|kilos|kilogram|kilograms)\b""").containsMatchIn(t)
+        if (hasWeight && t.substringBefore(' ') in WORKOUT_LOG_START) return FastCommand.LogWorkout(raw.lowercase())
+        if (!hasWeight && WORKOUT_QUERY.containsMatchIn(t) && WORKOUT_WORDS.containsMatchIn(t) && !t.startsWith("open ")) return FastCommand.WorkoutQuery(t)
+        return null
+    }
+
+    private val LIST_SCHEDULED = Regex("""^(?:what(?:'s| s|s| is| are)?|show|list|tell me)(?: my| the| all)? (?:scheduled|reminders|upcoming|schedule)(?: tasks| things| calls| reminders)?(?: have i)?$|^what reminders do i have$""")
+    private val REMIND = Regex("""^(?:please )?(?:remind me|set (?:a )?reminder|reminder)(?: to| about| that| for)? (.+)$""")
+    private val TASK_VERBS = setOf("turn", "switch", "open", "play", "send", "text", "message", "whatsapp", "enable", "disable", "start", "stop", "lock", "unlock",
+        "record", "take", "mute", "unmute", "launch", "search", "share", "close", "toggle", "increase", "decrease", "set", "put", "post", "email", "navigate")
+
+    private fun repeats(t: String) = Regex("""\b(every ?day|daily|each day|everyday)\b""").containsMatchIn(t)
+
+    /** Removes the time phrase (and words that go with it) from [t]. */
+    private fun without(t: String, f: WhenParser.Found): String =
+        (t.substring(0, f.start) + " " + t.substring(f.end)).replace(Regex("\\b(every ?day|daily|each day|everyday)\\b"), " ")
+            .replace(Regex("\\s+"), " ").trim().removePrefix("to ").removePrefix("that ").removePrefix("then ").removeSuffix(" at").removeSuffix(" on").removeSuffix(" in").trim()
+
+    /** "remind me to take my tablet at 8 pm" / "remind me tomorrow at 9 to call the bank". */
+    private fun remind(t: String, now: Long = System.currentTimeMillis()): FastCommand? {
+        val rest = REMIND.find(t)?.groupValues?.get(1) ?: return null
+        val found = WhenParser.find(rest, now) ?: return null
+        val text = without(rest, found)
+        if (text.isBlank()) return null
+        return FastCommand.Remind(text, found.atMillis, repeats(rest))
+    }
+
+    /** "at 6 am turn on wifi" / "turn off mobile data tomorrow at 11 pm": an instruction for later. */
+    private fun scheduleTask(t: String, now: Long = System.currentTimeMillis()): FastCommand? {
+        if (Regex("^(?:please )?(?:set (?:an? )?(?:alarm|timer)|wake me|alarm|timer)").containsMatchIn(t)) return null
+        val found = WhenParser.find(t, now) ?: return null
+        val text = without(t, found)
+        val first = text.substringBefore(' ')
+        if (first !in TASK_VERBS || text.split(' ').size < 2) return null
+        return FastCommand.ScheduleTask(text, found.atMillis, repeats(t))
+    }
+
     private val SCHEDULE_CALL = Regex("""^(?:please )?(?:call|phone|ring) (.+)$""")
     private val MESSAGE_MARK = Regex("""\b(?:and |then )?(?:say|tell|speak|inform|ask|saying|that)\b""")
 
@@ -108,6 +151,7 @@ object FastCommandRouter {
     /** Words after an app name that mean "and then do this", so the agent should handle the whole sentence. Kept short: "play" (Google Play), "send" (Send Anywhere) etc. are app names. */
     private val FOLLOW_UP_WORDS = setOf("take", "switch", "start", "stop", "record", "recording", "capture", "tap", "press", "click", "then",
         "selfie", "phir", "fir", "uske", "baad")
+    private val CAMERA_CONTROLS = setOf("selfie", "selfies", "portrait", "panorama", "video", "photo", "night", "flash", "timer", "hdr", "zoom")
     private val OPEN_BLOCKED = setOf("it", "this", "that", "something", "anything", "a", "an", "one", "up")
 
     /** Returns the command if [raw] is a complete simple command, otherwise null. */
@@ -115,6 +159,10 @@ object FastCommandRouter {
         val t = Lexicon.clean(raw)
         if (t.isEmpty()) return null
         scheduleCall(t)?.let { return it }
+        remind(t)?.let { return it }
+        scheduleTask(t)?.let { return it }
+        if (LIST_SCHEDULED.matches(t)) return FastCommand.ListScheduled
+        workout(t, raw)?.let { return it }
         GuideTopic.parse(t)?.let { return it }
         val words = t.split(' ')
         if (words.size > MAX_WORDS) return null
@@ -326,6 +374,8 @@ object FastCommandRouter {
         if (" and " in " $target " || " aur " in " $target ") return null
         // "open camera take photo", "open recorder start recording": more than an app name, so the agent does the rest.
         if (tw.drop(1).any { it in FOLLOW_UP_WORDS }) return null
+        // "switch to selfie", "switch to video mode": a control inside the app that is already open, not another app.
+        if (tw.any { it in CAMERA_CONTROLS } && "camera" !in tw || target.startsWith("front") || target.startsWith("rear") || target.startsWith("back camera")) return null
         return FastCommand.OpenApp(target)
     }
 

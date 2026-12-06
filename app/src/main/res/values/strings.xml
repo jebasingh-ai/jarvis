@@ -259,9 +259,9 @@
 
     <!-- Voice training and diagnostics -->
     <string name="voice_title">My voice</string>
-    <string name="voice_hint">Teach Jarvis how YOU say “Hey Jarvis”. Say it five times when you hear the tone. Jarvis remembers how it hears you and answers to that, so you don\'t have to pronounce it perfectly. You can repeat this any time to add more.</string>
+    <string name="voice_hint">Teach Jarvis how YOU say it. When you hear the tone, say “Hey Jarvis”, then just “Jarvis”, three times each, in your normal voice. Jarvis records your voice and matches what you say to it, so any accent or way of pronouncing works. Do it in a quiet place; repeat any time.</string>
     <string name="voice_none">Not taught yet.</string>
-    <string name="voice_learned">Jarvis knows %1$d of your pronunciations.</string>
+    <string name="voice_learned">Jarvis knows your voice: %1$d recordings and %2$d spellings.</string>
     <string name="voice_teach">Teach Jarvis my voice</string>
     <string name="voice_forget">Forget my voice</string>
     <string name="voice_turn_on">Turn Jarvis on first.</string>
@@ -270,4 +270,30 @@
     <string name="diag_share">Share diagnostic log</string>
     <string name="diag_clear">Clear the log</string>
     <string name="diag_cleared">Log cleared.</string>
+
+    <!-- Access & permissions -->
+    <string name="acc_title">Access and permissions</string>
+    <string name="acc_hint">If something doesn\'t work (no pop-up on the lock screen, can\'t unlock, "I can\'t control the phone yet"), one of these is usually off. Turn each one on.</string>
+    <string name="acc_phone_control">Phone control (Accessibility)</string>
+    <string name="acc_overlay">Show over the lock screen and other apps</string>
+    <string name="acc_fullscreen">Full-screen pop-ups</string>
+    <string name="acc_alarms">Exact alarms (reminders, scheduled tasks)</string>
+    <string name="acc_battery">Keep Jarvis running in the background</string>
+    <string name="acc_on">ON</string>
+    <string name="acc_off">OFF</string>
+    <string name="acc_allow">Allow</string>
+    <string name="wake_gemini">When I say “Hey Jarvis”, open Gemini instead of Jarvis</string>
+
+    <!-- Backup and restore -->
+    <string name="backup_title">Back up and restore</string>
+    <string name="backup_hint">Moving to a new phone? Save everything Jarvis knows (settings, API keys, memory, routines, reminders, workout log, your voice) in one password-protected file. Install Jarvis on the new phone and restore it there. Downloaded models and your unlock PIN are not included; set those up again.</string>
+    <string name="backup_make">Back up my data</string>
+    <string name="backup_restore">Restore from a backup</string>
+    <string name="backup_password_hint">Password (at least 4 characters)</string>
+    <string name="backup_password_explain">The backup file is locked with this password. You need the same password to restore it. It cannot be recovered if forgotten.</string>
+    <string name="backup_set_password">Choose a backup password</string>
+    <string name="backup_enter_password">Enter the backup password</string>
+    <string name="backup_done">Backup saved.</string>
+    <string name="backup_failed">The backup could not be completed.</string>
+    <string name="backup_restored">Restored %1$d files. Jarvis will now close; open it again to finish.</string>
 </resources>

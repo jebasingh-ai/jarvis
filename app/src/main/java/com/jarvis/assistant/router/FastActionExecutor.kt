@@ -150,6 +150,40 @@ class FastActionExecutor(
         }
         is FastCommand.CallContact -> callContact(cmd.name, canAct, asker)
         is FastCommand.ScheduleCall -> scheduleCallLater(cmd)
+        is FastCommand.ScheduleTask -> {
+            val exact = com.jarvis.assistant.routines.ScheduledCalls.add(app, "task", cmd.atMillis, cmd.text, "task", cmd.repeatDaily)
+            Result(true, true, "Okay. I'll ${cmd.text} ${whenWords(cmd.atMillis)}${if (cmd.repeatDaily) ", every day" else ""}, unlocking the phone and locking it again afterwards.${approx(exact)}")
+        }
+        is FastCommand.Remind -> {
+            val exact = com.jarvis.assistant.routines.ScheduledCalls.add(app, "reminder", cmd.atMillis, cmd.text, "reminder", cmd.repeatDaily)
+            Result(true, true, "Okay. I'll remind you ${cmd.text.let { if (it.startsWith("to ")) it else "to $it" }} ${whenWords(cmd.atMillis)}${if (cmd.repeatDaily) ", every day" else ""}.${approx(exact)}")
+        }
+        is FastCommand.LogWorkout -> {
+            val log = com.jarvis.assistant.memory.WorkoutLog(app)
+            val entries = com.jarvis.assistant.memory.WorkoutLog.parse(cmd.text)
+            if (entries.isEmpty()) Result(true, false, "I didn't catch the exercise and weight. Say, for example: today I did bench press 40 kilos.")
+            else {
+                log.add(entries)
+                // A reminder for next week with the weights to beat, replacing the previous gym reminder.
+                val next = System.currentTimeMillis() + 7 * 86_400_000L
+                com.jarvis.assistant.routines.ScheduledCalls.upcoming(app).filter { it.name == "gym" }.forEach { com.jarvis.assistant.routines.ScheduledCalls.remove(app, it.id) }
+                com.jarvis.assistant.routines.ScheduledCalls.add(app, "gym", next, "gym day. " + entries.joinToString(", ") { "last time ${it.exercise} ${it.kg.let { k -> if (k % 1.0 == 0.0) k.toInt() else k }} kilos" } + ". Try adding a little weight today.", "reminder")
+                Result(true, true, "Logged: " + entries.joinToString(", ") { "${it.exercise} ${it.kg.let { k -> if (k % 1.0 == 0.0) k.toInt() else k }} kilos" } + ". I'll remind you next week.")
+            }
+        }
+        is FastCommand.WorkoutQuery -> {
+            val log = com.jarvis.assistant.memory.WorkoutLog(app)
+            val ex = com.jarvis.assistant.memory.WorkoutLog.mentioned(cmd.text, log.exercises())
+            Result(true, true, if (ex != null) log.report(ex) else log.summary())
+        }
+        FastCommand.ListScheduled -> {
+            val items = com.jarvis.assistant.routines.ScheduledCalls.upcoming(app)
+            if (items.isEmpty()) Result(true, true, "Nothing is scheduled.")
+            else Result(true, true, items.take(8).joinToString(". ") { i ->
+                val what = when (i.kind) { "reminder" -> "Remind you ${i.message}"; "task" -> i.message.replaceFirstChar { c -> c.uppercase() }; else -> "Call ${i.name}" }
+                "$what ${whenWords(i.at)}"
+            } + ".")
+        }
         is FastCommand.PlayYouTube -> if (settings.aiMode == AiMode.OFFLINE) Result(true, false, "YouTube search requires an online mode.") else playYouTube(cmd.query, recordStep, canAct)
         is FastCommand.TapText -> withPhoneControl { svc ->
             val msg = svc.tapByText(cmd.text, canAct)
@@ -478,6 +512,9 @@ class FastActionExecutor(
         if (!canAct()) return Result(true, false, "Task stopped.")
         return placeCall(contact, number)
     }
+
+    private fun whenWords(at: Long) = "on " + SimpleDateFormat("EEEE d MMMM 'at' h:mm a", Locale.getDefault()).format(Date(at))
+    private fun approx(exact: Boolean) = if (exact) "" else " Android allows only approximate timing here; allow alarms and reminders for Jarvis in Settings for exact timing."
 
     /** Saves a call for later and sets the alarm. The call itself happens in [callAndSpeak] when the time comes. */
     private fun scheduleCallLater(cmd: FastCommand.ScheduleCall): Result {

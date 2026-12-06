@@ -37,6 +37,21 @@ sealed interface FastCommand {
     /** "call Rahul": the name is looked up in the contacts, never guessed between two people. */
     data class CallContact(val name: String) : FastCommand
 
+    /** "At 6 am turn on Wi-Fi": do [text] at that time (unlocking the phone first and locking it again after), even without internet. */
+    data class ScheduleTask(val text: String, val atMillis: Long, val repeatDaily: Boolean = false) : FastCommand
+
+    /** "Remind me to take my tablet at 8 pm": a reminder with sound and a pop-up at that time. */
+    data class Remind(val text: String, val atMillis: Long, val repeatDaily: Boolean = false) : FastCommand
+
+    /** "Today I did bench press 40 kg and deadlift 100 kg": saved to the workout log. */
+    data class LogWorkout(val text: String) : FastCommand
+
+    /** "How much bench press did I do last time?" */
+    data class WorkoutQuery(val text: String) : FastCommand
+
+    /** "What's scheduled?" */
+    data object ListScheduled : FastCommand
+
     /** "Call Rahul tomorrow at 5 pm and tell him I'll be late": unlock, call at that time, say [message] aloud, then hang up. */
     data class ScheduleCall(val name: String, val atMillis: Long, val message: String) : FastCommand
     data class TapText(val text: String) : FastCommand

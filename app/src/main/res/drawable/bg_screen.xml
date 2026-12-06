@@ -2,13 +2,21 @@
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
         <shape android:shape="rectangle">
-            <solid android:color="@color/bg" />
+            <gradient android:angle="270" android:startColor="#06111C" android:endColor="#000000" />
         </shape>
     </item>
-    <!-- a faint electric-blue glow from the top, like a screen lit from above -->
+    <!-- electric-blue light glowing from the top left -->
     <item>
         <shape android:shape="rectangle">
-            <gradient android:angle="270" android:startColor="#00000000" android:endColor="#1A7DF9FF" />
+            <gradient android:type="radial" android:centerX="0.12" android:centerY="0.06" android:gradientRadius="75%p"
+                android:startColor="#667DF9FF" android:endColor="#007DF9FF" />
+        </shape>
+    </item>
+    <!-- a cooler violet-blue light from the bottom right, so the frosted glass has something to refract -->
+    <item>
+        <shape android:shape="rectangle">
+            <gradient android:type="radial" android:centerX="0.95" android:centerY="0.92" android:gradientRadius="70%p"
+                android:startColor="#555B6BFF" android:endColor="#005B6BFF" />
         </shape>
     </item>
 </layer-list>

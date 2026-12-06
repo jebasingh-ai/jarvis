@@ -31,6 +31,14 @@ android {
     // secrets). Without them, release builds are unsigned and only debug builds can be installed.
     val keystore = System.getenv("JARVIS_KEYSTORE")
     signingConfigs {
+        // A fixed key for the debug builds made by the GitHub build robot. Without it every build is signed with a new random key, and
+        // Android then refuses to install an update over the old app, so each update wiped the settings and the accessibility permission.
+        create("jarvisDebug") {
+            storeFile = file("jarvis-debug.keystore")
+            storePassword = "jarvis-debug"
+            keyAlias = "jarvis"
+            keyPassword = "jarvis-debug"
+        }
         if (keystore != null) {
             create("release") {
                 storeFile = file(keystore)
@@ -42,6 +50,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("jarvisDebug")
+        }
         release {
             isMinifyEnabled = false
             if (keystore != null) signingConfig = signingConfigs.getByName("release")

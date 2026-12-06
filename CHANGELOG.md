@@ -4,6 +4,22 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
+### Version 5 (this fork)
+- **Live captions**: what you say appears word by word in the pop-up (and over the lock screen) while you speak, from Google's partial results.
+- **Routing fixes found by a full check**: news, weather and facts go to the internet answer, "write a mail..." goes to the phone agent (it was only writing text), and "switch to selfie" is no longer taken for an app name.
+- Gym advice now says "increase 5 kg" after two weeks at the same weight (10 kg for leg lifts).
+
+### Version 4 (this fork)
+- **Fixed signing key** for debug builds, so updates install over the old app and keep settings and the accessibility permission.
+- **Lock-screen pop-up and unlock fixed**: Android blocks background pop-ups unless the app may "show over other apps", so Jarvis now asks for that, and also uses a full-screen notification. A new **Access and permissions** card shows what is on or off.
+- **Live internet knowledge** (web, news, Wikipedia, weather, page text) for every model including the on-phone one; `web_search` tool for the agent.
+- **Scheduled tasks and reminders** that work offline: unlock, do it, lock again; daily repeat; "what's scheduled".
+- **Gym log** with last-time answers, progress advice and a weekly reminder.
+- **Backup and restore** (password-protected).
+- **Option to open Gemini** when the wake word is heard.
+- **Teach Jarvis my voice now records your actual voice** and matches it (sound fingerprints + dynamic time warping, tested on synthetic voices and noise), as well as learning the recogniser's spellings.
+- Glassmorphism look; updated README, SECURITY.md and LICENSE.
+
 ### Version 3 (this fork)
 - **No more "I can't".** Anything that asks Jarvis to do something goes to the phone agent; chat only answers plain questions, and a chat refusal is handed to the agent. The agent is told never to refuse and to work out misheard words.
 - **Online model first.** The old "Auto" mode (small on-phone model first) is gone; online is used while the internet works, and the on-phone model only when it doesn't.

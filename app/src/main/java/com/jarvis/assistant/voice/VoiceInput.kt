@@ -305,6 +305,28 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
         start()
     }
 
+    private val templates = WakeTemplates(File(context.filesDir, "wake_templates.bin")).also { it.load() }
+    private val detectUtterance = Utterance()
+    private val enrollUtterance = Utterance()
+    @Volatile private var enrollCapture: ((FloatArray) -> Unit)? = null
+
+    /** True once the person has recorded their own wake word ("Teach Jarvis my voice"). */
+    val hasTemplates: Boolean get() = templates.isReady
+
+    /** Records the next thing said (one utterance) and hands over its audio. Used to teach Jarvis the person's voice. */
+    fun captureUtterance(onUtterance: (FloatArray) -> Unit) {
+        enrollUtterance.reset()
+        enrollCapture = onUtterance
+        start()
+    }
+
+    fun cancelCapture() { enrollCapture = null }
+
+    /** Learns the person's voice from [utterances]; false if too few were usable. */
+    fun saveTemplates(utterances: List<FloatArray>): Boolean = templates.enroll(utterances)
+
+    fun clearTemplates() = templates.clear()
+
     /** The wake word phrases this person taught Jarvis, as lists of words. */
     @Volatile var learnedPhrases: List<List<String>> = emptyList()
 
@@ -449,7 +471,11 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
                 val rawLevel = if (autoGain) micGain.process(samples, learn = waiting) else rms(samples)
                 val level = rawLevel * gain
                 this.level = (level * 8).coerceAtMost(1f)
-                if (level > maxOf(MIN_SPEECH_LEVEL, noiseFloor * gain * 3)) speechSinceWake = true
+                val speechNow = level > maxOf(MIN_SPEECH_LEVEL, noiseFloor * gain * 3)
+                if (speechNow) speechSinceWake = true
+                enrollCapture?.let { cb ->
+                    enrollUtterance.feed(samples, speechNow).ended?.let { audio -> enrollCapture = null; main.post { cb(audio) } }
+                }
 
                 val (session, backlog) = synchronized(lock) {
                     val c = command
@@ -539,6 +565,28 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
                 } else if (wakeAsr != null) {
                     wakeAsr?.release(); wakeAsr = null; asrHang = 0
                 }
+
+                // The person's own wake word: compare each short burst of speech with the recordings they made.
+                if (templates.isReady && wakeEnabled && speakingWords == null && !capturing && enrollCapture == null) {
+                    val u = detectUtterance.feed(samples, speechNow)
+                    val whole = u.ended?.let { templates.distance(it) } ?: 99.0
+                    val start = u.prefix?.let { templates.distance(it) } ?: 99.0
+                    val best = minOf(whole, if (start < 99.0) start * templates.threshold / templates.prefixThreshold else 99.0)
+                    if (best < 99.0 && best < templates.threshold * 1.6) com.jarvis.assistant.util.DiagLog.add("voice", "wake-word match distance %.2f (needs %.2f)".format(best, templates.threshold))
+                    if (best < templates.threshold) {
+                        synchronized(lock) {
+                            afterWake.clear()
+                            capturedPhrase = ""
+                            afterWake.addAll(recent)
+                            capturing = recognizer != null
+                        }
+                        recent.clear()
+                        speechSinceWake = false
+                        wakeStream?.release(); wakeStream = null
+                        detectUtterance.reset()
+                        main.post { onWake() }
+                    }
+                } else if (!templates.isReady || capturing) detectUtterance.reset()
             }
         } catch (e: Throwable) {
             Log.e(TAG, "microphone loop failed", e)
@@ -784,5 +832,56 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
             }
             return d[b.length]
         }
+    }
+}
+
+/** Cuts the microphone's audio into bursts of speech: tells when one ends (after 0.3 s of quiet) and when 1.0 s / 1.4 s of one have passed. */
+private class Utterance {
+    private val chunks = ArrayList<FloatArray>()
+    private var total = 0
+    private var active = false
+    private var quiet = 0
+    private var marks = 0
+    private var previous: FloatArray? = null
+
+    class Result(val ended: FloatArray?, val prefix: FloatArray?)
+
+    fun reset() { chunks.clear(); total = 0; active = false; quiet = 0; marks = 0; previous = null }
+
+    private fun first(samples: Int): FloatArray {
+        val out = FloatArray(minOf(samples, total))
+        var pos = 0
+        for (c in chunks) {
+            val n = minOf(c.size, out.size - pos)
+            if (n <= 0) break
+            System.arraycopy(c, 0, out, pos, n)
+            pos += n
+        }
+        return out
+    }
+
+    fun feed(samples: FloatArray, speech: Boolean): Result {
+        var ended: FloatArray? = null
+        var prefix: FloatArray? = null
+        if (speech) {
+            if (!active) {
+                active = true; chunks.clear(); total = 0; quiet = 0; marks = 0
+                previous?.let { chunks += it; total += it.size } // a little before the first loud moment
+            }
+            chunks += samples; total += samples.size; quiet = 0
+            if (marks == 0 && total >= 17600) { marks = 1; prefix = first(17600) }
+            else if (marks == 1 && total >= 24000) { marks = 2; prefix = first(24000) }
+            if (total > 16000 * 4) { active = false; chunks.clear(); total = 0 } // a long stretch of talking, not a wake word
+        } else if (active) {
+            chunks += samples; total += samples.size; quiet++
+            if (quiet >= 3) {
+                active = false
+                val speechLength = total - quiet * samples.size
+                if (speechLength in 5600..35200) ended = first(total)
+                chunks.clear(); total = 0
+            }
+        }
+        previous = samples
+        return Result(ended, prefix)
     }
 }
