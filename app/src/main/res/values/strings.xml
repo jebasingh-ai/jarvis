@@ -282,7 +282,9 @@
     <string name="acc_on">ON</string>
     <string name="acc_off">OFF</string>
     <string name="acc_allow">Allow</string>
-    <string name="wake_gemini">When I say “Hey Jarvis”, open Gemini instead of Jarvis</string>
+    <string name="acc_fix">Fix</string>
+    <string name="acc_connecting">ON in Android, connecting… (if this stays, tap Fix, then switch Jarvis phone control off and on once)</string>
+    <string name="wake_gemini">When I say “Hey Jarvis”, open Gemini instead of Jarvis (Gemini must be your phone\'s default digital assistant: Settings → Apps → Default apps → Digital assistant)</string>
 
     <!-- Backup and restore -->
     <string name="backup_title">Back up and restore</string>

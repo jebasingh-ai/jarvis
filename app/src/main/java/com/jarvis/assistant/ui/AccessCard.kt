@@ -21,14 +21,16 @@ import com.jarvis.assistant.accessibility.JarvisAccessibilityService
  * on the lock screen, can't unlock, "I can't control the phone yet") are one of these being off, so they are all in one place.
  */
 object AccessCard {
-    private class Row(val title: Int, val ok: () -> Boolean, val fix: (Context) -> Intent)
+    private class Row(val title: Int, val ok: () -> Boolean, val waiting: () -> Boolean = { false }, val fix: (Context) -> Intent)
 
     private fun dp(context: Context, v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), context.resources.displayMetrics).toInt()
 
     /** Adds the card to [parent]; the returned function re-checks the permissions (call it when the screen comes back). */
     fun addTo(parent: LinearLayout, context: Context): () -> Unit {
         val rows = buildList {
-            add(Row(R.string.acc_phone_control, { JarvisAccessibilityService.instance != null }) { Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS) })
+            add(Row(R.string.acc_phone_control, { JarvisAccessibilityService.instance != null }, waiting = { com.jarvis.assistant.accessibility.PhoneControl.enabledInAndroid(context) }) {
+                Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+            })
             add(Row(R.string.acc_overlay, { Settings.canDrawOverlays(context) }) {
                 Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${it.packageName}"))
             })
@@ -76,12 +78,28 @@ object AccessCard {
             box.addView(line, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(context, 8) })
             val refresh = {
                 val on = runCatching { row.ok() }.getOrDefault(false)
-                label.text = context.getString(row.title) + "  " + context.getString(if (on) R.string.acc_on else R.string.acc_off)
+                // On in Android's list but not connected yet: say so (it usually connects within a few seconds by itself).
+                val enabledNotConnected = !on && runCatching { row.waiting() }.getOrDefault(false)
+                label.text = context.getString(row.title) + "  " + when {
+                    on -> context.getString(R.string.acc_on)
+                    enabledNotConnected -> context.getString(R.string.acc_connecting)
+                    else -> context.getString(R.string.acc_off)
+                }
+                button.text = context.getString(if (enabledNotConnected) R.string.acc_fix else R.string.acc_allow)
                 button.visibility = if (on) android.view.View.GONE else android.view.View.VISIBLE
             }
             refresh()
             refresh
         }
-        return { refreshers.forEach { it() } }
+        val all = { refreshers.forEach { it() } }
+        // Re-check every second while the screen is showing, so a permission switched on a moment ago shows up without leaving the screen.
+        val tick = object : Runnable {
+            override fun run() {
+                all()
+                if (parent.isAttachedToWindow) parent.postDelayed(this, 1000)
+            }
+        }
+        parent.postDelayed(tick, 1000)
+        return all
     }
 }

@@ -66,8 +66,9 @@ class PhoneAgent(
             "Earlier in this conversation (oldest first):\n" +
                 conversation.joinToString("\n") { (asked, replied) -> "- The person asked: \"$asked\". You replied: \"$replied\"" } +
                 "\nUse this only to understand what the new request refers to. Don't redo earlier tasks.\n\n"
-        val a11y = JarvisAccessibilityService.instance
-            ?: return AgentResult(false, "I can't control the phone yet. Please turn on phone control in the Jarvis app.")
+        // The service can take a second or two to connect (after being switched on, or when the app has just started): wait for it.
+        val a11y = com.jarvis.assistant.accessibility.PhoneControl.await(4000)
+            ?: return AgentResult(false, "I can't control the phone yet. Phone control is switched on in Android but not connected. Open Jarvis, go to Settings, Access and permissions, and use Fix next to Phone control.")
         val models = gate.plan(task, TaskKind.AGENT)
         if (models.isEmpty()) {
             return AgentResult(

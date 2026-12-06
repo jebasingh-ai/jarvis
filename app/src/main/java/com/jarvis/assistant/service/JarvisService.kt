@@ -508,13 +508,13 @@ class JarvisService : Service() {
      * posts a full-screen notification, which Android always allows to light up the screen. The screen's own code cancels it.
      */
     @Suppress("DEPRECATION")
-    private fun showOverLockScreen(intent: Intent) {
+    private fun showOverLockScreen(intent: Intent): Boolean {
         runCatching {
             getSystemService(PowerManager::class.java)
                 .newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "jarvis:wake-screen").acquire(6000)
         }
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
-        val direct = runCatching { (JarvisAccessibilityService.instance ?: this).startActivity(intent); true }.getOrDefault(false)
+        val direct = try { (JarvisAccessibilityService.instance ?: this).startActivity(intent); true } catch (e: Exception) { DiagLog.add("popup", "start failed: ${e.javaClass.simpleName}"); false }
         val overlayAllowed = android.provider.Settings.canDrawOverlays(this)
         DiagLog.add("popup", "direct start=$direct, display-over-apps allowed=$overlayAllowed")
         if (!overlayAllowed || !direct) runCatching {
@@ -531,21 +531,35 @@ class JarvisService : Service() {
                     .setFullScreenIntent(pi, true).setAutoCancel(true).setTimeoutAfter(6000).setSilent(true).build(),
             )
         }
+        return direct
     }
 
-    /** "Open Gemini instead": gives the microphone to the phone's own assistant, and takes it back after a while. */
+    /**
+     * "Open Gemini instead": gives the microphone to the phone's own assistant, and takes it back after a while. It asks Android to open
+     * the default assistant (Gemini, if it is chosen in Settings > Apps > Default apps > Digital assistant), and if that fails it opens
+     * the Gemini or Google app.
+     */
     private fun handOffToGemini() {
         DiagLog.add("wake", "handing over to Gemini")
         voice.cancelCommand()
-        voice.stop()
-        Chime.play(this)
+        voice.stop() // so the assistant can use the microphone
         val pm = packageManager
-        val intent = listOf(
-            Intent(Intent.ACTION_ASSIST),
-            Intent(Intent.ACTION_VOICE_COMMAND),
-            pm.getLaunchIntentForPackage("com.google.android.apps.bard"),
-        ).filterNotNull().firstOrNull { it.resolveActivity(pm) != null }
-        if (intent != null) showOverLockScreen(intent) else DiagLog.add("wake", "no Gemini / assistant app found")
+        val attempts = listOf(
+            "assistant (ACTION_ASSIST)" to Intent(Intent.ACTION_ASSIST),
+            "assistant (VOICE_ASSIST)" to Intent("android.intent.action.VOICE_ASSIST"),
+            "voice command" to Intent(Intent.ACTION_VOICE_COMMAND),
+            "Gemini app" to pm.getLaunchIntentForPackage("com.google.android.apps.bard"),
+            "Google app" to pm.getLaunchIntentForPackage("com.google.android.googlequicksearchbox"),
+        )
+        var opened = false
+        for ((name, intent) in attempts) {
+            if (intent == null) continue
+            if (showOverLockScreen(intent)) { DiagLog.add("wake", "opened $name"); opened = true; break }
+        }
+        if (!opened) {
+            DiagLog.add("wake", "could not open Gemini")
+            update("Couldn't open Gemini. Make sure it is installed and set as the default assistant.")
+        }
         main.postDelayed({ if (!destroyed && state == State.IDLE) resumeListening() }, 30_000)
     }
 

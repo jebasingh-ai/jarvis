@@ -4,6 +4,10 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
+### Version 6 (this fork)
+- **Phone control status fixed**: the permissions card now tells "ON in Android, connecting" from "connected", re-checks every second, and has a **Fix** button. Jarvis waits up to 4 seconds for the accessibility service to connect before saying it can't control the phone. Connection and disconnection are written to the diagnostic log.
+- **"Open Gemini when I say Hey Jarvis" fixed**: Android hid the assistant app from Jarvis, so it never found it. The manifest now declares it, and Jarvis tries the default assistant, then the Gemini app, then the Google app, and logs which worked.
+
 ### Version 5 (this fork)
 - **Live captions**: what you say appears word by word in the pop-up (and over the lock screen) while you speak, from Google's partial results.
 - **Routing fixes found by a full check**: news, weather and facts go to the internet answer, "write a mail..." goes to the phone agent (it was only writing text), and "switch to selfie" is no longer taken for an app name.

@@ -41,6 +41,7 @@ class JarvisAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         instance = this
+        com.jarvis.assistant.util.DiagLog.add("a11y", "phone control connected")
         // An enabled accessibility service is a good moment to make sure the listener is running.
         if (Settings(this).wakeWordEnabled) runCatching { JarvisService.startIfSwitchedOn(this) }
     }
@@ -51,6 +52,12 @@ class JarvisAccessibilityService : AccessibilityService() {
             event.windowId == pending.node.windowId && event.source == pending.node) pending.clicked.countDown()
     }
     override fun onInterrupt() = Unit
+
+    override fun onUnbind(intent: android.content.Intent?): Boolean {
+        com.jarvis.assistant.util.DiagLog.add("a11y", "phone control disconnected")
+        if (instance === this) instance = null
+        return super.onUnbind(intent)
+    }
 
     override fun onDestroy() {
         runCatching { island.hide() }
