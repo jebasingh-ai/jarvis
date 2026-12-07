@@ -4,6 +4,9 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
+### Version 8 (this fork)
+- **Fixed the build error in v7** (`AccessCard.kt` was missing an import). The build is now also checked against stand-ins for the app's libraries and generated resources before release, which is how the mistake was found.
+
 ### Version 7 (this fork)
 - **Phone control that stays connected**: Jarvis now watches for "On in Android but not connected" (a known Android quirk after an app update), sends a notification that opens the right screen, repairs it by itself after an update or whenever it sticks if it has the optional one-time `WRITE_SECURE_SETTINGS` permission, and can switch phone control on for you with it.
 - **Test phone control** button and a status block at the top of the shared diagnostic log: what Android says, what Jarvis sees, the phone model and Android version, and how the app last stopped (crash, low memory, force-stop...).

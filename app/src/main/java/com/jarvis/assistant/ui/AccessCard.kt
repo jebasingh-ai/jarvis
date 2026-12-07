@@ -13,6 +13,7 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import com.jarvis.assistant.R
 import com.jarvis.assistant.accessibility.JarvisAccessibilityService
 

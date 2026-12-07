@@ -246,7 +246,7 @@
     <!-- Phone unlock -->
     <string name="unlock_title">Phone unlock</string>
     <string name="unlock_switch">Unlock my phone when I ask</string>
-    <string name="unlock_hint">Say “Hey Jarvis, unlock the phone”, or ask for anything that needs the screen while the phone is locked. Jarvis wakes the screen and dismisses a swipe lock. For a PIN lock it types your saved PIN, or asks you to type it. Pattern and fingerprint locks can\'t be done by Jarvis. Note: anyone who can say "Hey Jarvis" next to your phone could then unlock it.</string>
+    <string name="unlock_hint">Say “Hey Jarvis, unlock the phone”, or ask for anything that needs the screen while the phone is locked. Jarvis wakes the screen and dismisses a swipe lock. For a PIN lock it types your saved PIN, or asks you to type it. Pattern and fingerprint locks can\'t be done by Jarvis. Note: anyone who can say “Hey Jarvis” next to your phone could then unlock it.</string>
     <string name="unlock_pin_saved">A PIN is saved (encrypted on this phone).</string>
     <string name="unlock_pin_none">No PIN saved. Jarvis will ask you to type it on the lock screen.</string>
     <string name="unlock_set_pin">Save my unlock PIN</string>
@@ -273,7 +273,7 @@
 
     <!-- Access & permissions -->
     <string name="acc_title">Access and permissions</string>
-    <string name="acc_hint">If something doesn\'t work (no pop-up on the lock screen, can\'t unlock, "I can\'t control the phone yet"), one of these is usually off. Turn each one on.</string>
+    <string name="acc_hint">If something doesn\'t work (no pop-up on the lock screen, can\'t unlock, “I can\'t control the phone yet”), one of these is usually off. Turn each one on.</string>
     <string name="acc_phone_control">Phone control (Accessibility)</string>
     <string name="acc_overlay">Show over the lock screen and other apps</string>
     <string name="acc_fullscreen">Full-screen pop-ups</string>
