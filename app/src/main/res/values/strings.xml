@@ -305,4 +305,46 @@
     <string name="acc_repair_on">ON: Jarvis can reconnect phone control by itself.</string>
     <string name="acc_repair_off">OFF: after an app update Jarvis can\'t reconnect phone control by itself, so you switch it off and on once by hand.</string>
     <string name="acc_repair_explain">%1$s\n\nTo turn it on once and for all, connect the phone to a computer with USB debugging on and run this one line:\n\n%2$s\n\nAfter that Jarvis fixes a stuck phone control by itself, and can even switch it on for you. Nothing else changes.</string>
+
+    <string name="gemini_method">How to open it: %1$s (tap to change)</string>
+    <string name="gemini_method_key">assistant key</string>
+    <string name="gemini_method_intent">assistant request</string>
+    <string name="gemini_method_app">Gemini app</string>
+    <string name="gemini_test">Test opening Gemini now</string>
+
+    <string name="voice_teach_quick">Teach my voice: quick (10 recordings)</string>
+    <string name="voice_teach_thorough">Teach my voice: thorough (30 recordings)</string>
+    <string name="voice_teach_max">Teach my voice: maximum (50 recordings)</string>
+    <string name="voice_heard_as">How Jarvis has heard you say it: %1$s</string>
+
+    <!-- Schedule screen -->
+    <string name="sched_title">Scheduled tasks and reminders</string>
+    <string name="sched_hint">Pick a date and time and type what you want. At that time Jarvis wakes and unlocks the phone, does it or reminds you, then locks the phone again. It works without internet.</string>
+    <string name="sched_what_to_do">What should Jarvis do?</string>
+    <string name="sched_reminder">Remind me (sound, pop-up and spoken reminder)</string>
+    <string name="sched_task">Do it for me (Jarvis carries it out, for example “call customer care” or “turn on Wi-Fi”)</string>
+    <string name="sched_text_hint">Type it here, for example: call customer care</string>
+    <string name="sched_when">When?</string>
+    <string name="sched_daily">Repeat every day</string>
+    <string name="sched_add">Add to schedule</string>
+    <string name="sched_need_text">Type what Jarvis should do first.</string>
+    <string name="sched_in_past">That time has already passed. Pick a later time.</string>
+    <string name="sched_added">Scheduled.</string>
+    <string name="sched_added_approx">Scheduled. Allow exact alarms for Jarvis in Settings for exact timing.</string>
+    <string name="sched_upcoming">Coming up</string>
+    <string name="sched_none">Nothing scheduled yet.</string>
+    <string name="sched_reminder_short">Reminder</string>
+    <string name="sched_task_short">Task</string>
+    <string name="sched_call_short">Call</string>
+    <string name="sched_every_day">every day</string>
+    <string name="sched_test_now">Run now</string>
+    <string name="sched_delete">Delete</string>
+    <string name="sched_open">Scheduled tasks and reminders</string>
+
+    <string name="custom_title">My voice commands (smart home and more)</string>
+    <string name="custom_hint">Say a phrase and Jarvis opens a web address, which is how smart-home devices are switched (a Home Assistant, IFTTT or other webhook link). A link to a device on your home network works without internet.</string>
+    <string name="custom_phrase_hint">What you say, for example: turn on the fan</string>
+    <string name="custom_url_hint">The link, for example: http://192.168.1.20:8123/api/webhook/fan_on</string>
+    <string name="custom_add">Add voice command</string>
+    <string name="custom_invalid">Enter a phrase of at least 3 letters and a link that starts with http:// or https://</string>
 </resources>

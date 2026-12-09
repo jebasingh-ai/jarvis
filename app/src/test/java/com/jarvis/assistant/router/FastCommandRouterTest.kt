@@ -253,4 +253,41 @@ class FastCommandRouterTest {
         assertTrue(p("set alarm at 6 am") is FastCommand.SetAlarm)
         assertEquals(FastCommand.OpenCamera, p("open camera"))
     }
+
+    @Test fun callsWithADelayAreNotMadeImmediately() {
+        val a = p("call my friend in 30 seconds") as FastCommand.ScheduleCall
+        assertEquals("my friend", a.name)
+        assertTrue(a.atMillis - System.currentTimeMillis() in 25_000L..35_000L)
+        val b = p("call mom after 10 minutes and say i am on the way") as FastCommand.ScheduleCall
+        assertEquals("mom", b.name); assertEquals("i am on the way", b.message)
+        val c = p("remind me in 20 seconds to check the oven") as FastCommand.Remind
+        assertEquals("check the oven", c.text)
+        val d = p("turn on wifi after one minute") as FastCommand.ScheduleTask
+        assertEquals("turn on wifi", d.text)
+        assertEquals(FastCommand.CallContact("mom"), p("call mom"))
+    }
+
+    @Test fun gymTalkIsLoggedHoweverItIsSaid() {
+        assertTrue(p("today i did bench press forty kilos") is FastCommand.LogWorkout)
+        assertTrue(p("i put 40 kg on bench press") is FastCommand.LogWorkout)
+        assertTrue(p("deadlift one hundred kg") is FastCommand.LogWorkout)
+        assertTrue(p("how much did i lift last time for bench press") is FastCommand.WorkoutQuery)
+        assertTrue(p("what was my last workout") is FastCommand.WorkoutQuery)
+        assertTrue(p("what is 5 kg in pounds") is FastCommand.Calc) // a conversion, not a workout
+    }
+
+    @Test fun yourOwnVoiceCommands() {
+        FastCommandRouter.customPhrases = mapOf(Lexicon.clean("turn on the fan") to "http://192.168.1.20:8123/api/webhook/fan_on")
+        try {
+            assertEquals(FastCommand.Custom("turn on the fan", "http://192.168.1.20:8123/api/webhook/fan_on"), p("Turn on the fan"))
+            assertTrue(p("turn on the light") !is FastCommand.Custom)
+        } finally { FastCommandRouter.customPhrases = emptyMap() }
+    }
+
+    @Test fun quickAnswersAndBriefing() {
+        assertTrue(p("what is 15 percent of 2400") is FastCommand.Calc)
+        assertEquals(FastCommand.Help, p("what can you do"))
+        assertEquals(FastCommand.Briefing, p("brief me"))
+        assertEquals(FastCommand.Briefing, p("daily briefing"))
+    }
 }

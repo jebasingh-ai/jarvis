@@ -25,4 +25,14 @@ class WhenParserTest {
         assertNull(WhenParser.find("hello there", now))
         assertTrue(at("on monday at 7 am")!!.get(Calendar.DAY_OF_WEEK) == Calendar.MONDAY)
     }
+
+    @Test fun secondsAndSpokenNumbers() {
+        assertEquals(now + 30_000L, WhenParser.find("in 30 seconds", now)!!.atMillis)
+        assertEquals(now + 30_000L, WhenParser.find("after thirty seconds", now)!!.atMillis)
+        assertEquals(now + 45 * 60_000L, WhenParser.find("in forty five minutes", now)!!.atMillis)
+        assertEquals(now + 30 * 60_000L, WhenParser.find("in half an hour", now)!!.atMillis)
+        assertEquals(now + 90 * 60_000L, WhenParser.find("in an hour and a half", now)!!.atMillis)
+        assertEquals(now + 60_000L, WhenParser.find("in a minute", now)!!.atMillis)
+        assertEquals(now + 2 * 3_600_000L, WhenParser.find("in two hours", now)!!.atMillis)
+    }
 }

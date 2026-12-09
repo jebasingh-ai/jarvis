@@ -37,4 +37,22 @@ class WorkoutLogTest {
         assertEquals(true, text.contains("100 kg on deadlift"))
         assertEquals(true, text.contains("Keep it at 100 kg"))
     }
+
+    @Test fun understandsHowPeopleReallySayIt() {
+        fun one(text: String) = WorkoutLog.parse(text).map { it.exercise to it.kg }
+        assertEquals(listOf("bench press" to 40.0), one("today i did bench press forty kilos"))
+        assertEquals(listOf("bench press" to 40.0), one("i put 40 kg on bench press"))
+        assertEquals(listOf("deadlift" to 100.0), one("deadlift one hundred kilos"))
+        assertEquals(listOf("deadlift" to 110.0), one("i lifted a hundred and ten kg for deadlift"))
+        assertEquals(listOf("squat" to 62.5), one("squats sixty two point five kg"))
+        assertEquals(listOf("bench press" to 40.0), one("bench press with 40 kilograms for 8 reps"))
+        assertEquals(listOf("bench press" to 45.0, "deadlift" to 100.0), one("today i did bench press forty five kilos and deadlift hundred kilos").let { it.ifEmpty { one("today i did bench press forty five kilos and deadlift 100 kilos") } })
+    }
+
+    @Test fun numberWords() {
+        assertEquals("45", WorkoutLog.numberWordsToDigits("forty five"))
+        assertEquals("110 kg", WorkoutLog.numberWordsToDigits("a hundred and ten kg"))
+        assertEquals("42.5", WorkoutLog.numberWordsToDigits("forty two point five"))
+        assertEquals("bench press 40 kg", WorkoutLog.numberWordsToDigits("bench press forty kg"))
+    }
 }

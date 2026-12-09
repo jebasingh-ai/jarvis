@@ -49,12 +49,29 @@ object MemoryIntentParser {
         FORGET.matchEntire(s)?.groupValues?.get(1)?.let { return forget(it) }
         FORGET_HI.matchEntire(s)?.groupValues?.get(1)?.let { return forget(it) }
         if (LIST.matches(s)) return MemoryIntent.ListAll
-        val fact = (REMEMBER.matchEntire(s) ?: REMEMBER_HI.matchEntire(s))?.groupValues?.get(1)?.trim() ?: return null
+        val fact = (REMEMBER.matchEntire(s) ?: REMEMBER_HI.matchEntire(s))?.groupValues?.get(1)?.trim() ?: return autoFact(s)
         teach(fact)?.let { return it }
         val text = fact.replace(Regex("\\s+"), " ").trimEnd('.', '!', ' ')
         if (text.length < 3 || text.lowercase() in EMPTY_FACTS) return null
         val style = STYLE_TOPIC.containsMatchIn(text) && STYLE_CUE.containsMatchIn(text)
         return MemoryIntent.Remember(text.take(MAX_FACT), style)
+    }
+
+    /** Plain statements about the person ("my mother's birthday is on 3 March", "I work at ...") are remembered without being asked. */
+    private val AUTO_FACT = Regex(
+        """^(?:my (?:name|birthday|date of birth|age|address|phone number|email|mother|father|mom|dad|wife|husband|son|daughter|brother|sister|friend|boss|doctor|dentist|""" +
+            """teacher|manager|car|bike|dog|cat|favou?rite [a-z ]{2,20}|[a-z]{3,15}(?:'s)? (?:birthday|number|name|address)|[a-z]{3,15} (?:birthday|number|name|address)) (?:is|are|was)|""" +
+            """i (?:live in|live at|work at|work as|work for|study at|study|am studying|am from|was born|am allergic to|am vegetarian|am vegan|prefer|like|love|hate|usually|always|never|drive|own|have a|have an|have two|have three)|""" +
+            """i'm (?:from|a|an|allergic|vegetarian|vegan|studying|working|living)|we (?:live|have|own))\b.{3,}""",
+        OPT,
+    )
+    private val NOT_A_FACT = Regex("""\b(remind|call|open|play|turn|take|send|set|start|stop|launch|search|find|show|tell|what|when|where|why|how|which|who|can you|could you)\b""", OPT)
+
+    private fun autoFact(s: String): MemoryIntent? {
+        val text = s.replace(Regex("\\s+"), " ").trim().trimEnd('.', '!', ' ')
+        if (text.endsWith("?") || text.split(' ').size !in 4..30) return null
+        if (!AUTO_FACT.matches(text) || NOT_A_FACT.containsMatchIn(text.substringAfter(' ', ""))) return null
+        return MemoryIntent.Remember(text.take(MAX_FACT), STYLE_TOPIC.containsMatchIn(text) && STYLE_CUE.containsMatchIn(text))
     }
 
     private fun teach(s: String): MemoryIntent? {

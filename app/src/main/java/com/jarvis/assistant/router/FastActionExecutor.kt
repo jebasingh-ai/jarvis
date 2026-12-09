@@ -158,6 +158,17 @@ class FastActionExecutor(
             val exact = com.jarvis.assistant.routines.ScheduledCalls.add(app, "reminder", cmd.atMillis, cmd.text, "reminder", cmd.repeatDaily)
             Result(true, true, "Okay. I'll remind you ${cmd.text.let { if (it.startsWith("to ")) it else "to $it" }} ${whenWords(cmd.atMillis)}${if (cmd.repeatDaily) ", every day" else ""}.${approx(exact)}")
         }
+        is FastCommand.Custom -> {
+            val code = com.jarvis.assistant.ai.WebKnowledge.ping(cmd.url)
+            when {
+                code == null -> Result(true, false, "I couldn't reach that device. Check it is on and on the same network.")
+                code in 200..299 -> Result(true, true, "Done.")
+                else -> Result(true, false, "The device answered with an error ($code).")
+            }
+        }
+        is FastCommand.Calc -> Result(true, true, QuickMath.answer(cmd.text) ?: "I couldn't work that out.")
+        FastCommand.Help -> Result(true, true, HELP_TEXT)
+        FastCommand.Briefing -> Result(true, true, briefing())
         is FastCommand.LogWorkout -> {
             val log = com.jarvis.assistant.memory.WorkoutLog(app)
             val entries = com.jarvis.assistant.memory.WorkoutLog.parse(cmd.text)
@@ -513,6 +524,30 @@ class FastActionExecutor(
         return placeCall(contact, number)
     }
 
+    /** Everything Jarvis can tell you about your day without the internet. */
+    private fun briefing(): String {
+        val now = System.currentTimeMillis()
+        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        val greeting = when { hour < 12 -> "Good morning"; hour < 17 -> "Good afternoon"; else -> "Good evening" }
+        val sb = StringBuilder("$greeting. It's ${SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(now))} on ${SimpleDateFormat("EEEE d MMMM", Locale.getDefault()).format(Date(now))}. ")
+        runCatching {
+            val level = app.getSystemService(android.os.BatteryManager::class.java).getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+            if (level in 1..100) sb.append("Battery is at $level percent. ")
+        }
+        val today = com.jarvis.assistant.routines.ScheduledCalls.upcoming(app).filter { it.at - now < 24 * 3_600_000L }
+        if (today.isEmpty()) sb.append("Nothing is scheduled in the next 24 hours. ")
+        else sb.append("Coming up: " + today.take(5).joinToString("; ") { i ->
+            val what = when (i.kind) { "reminder" -> "remind you ${i.message}"; "task" -> i.message; else -> "call ${i.name}" }
+            "$what at ${SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(i.at))}"
+        } + ". ")
+        runCatching {
+            val last = com.jarvis.assistant.memory.WorkoutLog(app).all().maxByOrNull { it.date }
+            if (last != null) sb.append("Your last workout log was ${last.exercise} at ${last.kg.let { k -> if (k % 1.0 == 0.0) k.toInt() else k }} kilos. ")
+        }
+        sb.append("Ask me for the news or the weather any time.")
+        return sb.toString()
+    }
+
     private fun whenWords(at: Long) = "on " + SimpleDateFormat("EEEE d MMMM 'at' h:mm a", Locale.getDefault()).format(Date(at))
     private fun approx(exact: Boolean) = if (exact) "" else " Android allows only approximate timing here; allow alarms and reminders for Jarvis in Settings for exact timing."
 
@@ -731,6 +766,10 @@ class FastActionExecutor(
 
     companion object {
         private const val TAG = "FastAction"
+        private const val HELP_TEXT = "I can open and control any app: take a selfie, record, send messages, write and send mail. I answer questions from the internet, " +
+            "do sums and conversions offline, make calls (even at a set time, then say your message and hang up), set reminders and scheduled tasks, " +
+            "switch Wi-Fi, mobile data and Bluetooth, unlock the phone, and log your workouts and tell you when to add weight. I remember what you tell me about yourself. " +
+            "Say stop any time, or wait, and I'll listen."
         private const val APP_CACHE_MS = 30_000L
         private const val FOREGROUND_WAIT_MS = 3_000L
     }

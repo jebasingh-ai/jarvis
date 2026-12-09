@@ -101,6 +101,7 @@
         </activity>
 
         <activity android:name=".ui.RoutinesActivity" android:exported="false" />
+        <activity android:name=".ui.ScheduleActivity" android:exported="false" />
         <!-- The pop-up shown over the lock screen when Jarvis is woken. -->
         <activity
             android:name=".ui.HudActivity"

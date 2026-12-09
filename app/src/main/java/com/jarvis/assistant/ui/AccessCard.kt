@@ -92,6 +92,10 @@ object AccessCard {
             refresh()
             refresh
         }
+        box.addView(Button(context).apply {
+            text = context.getString(R.string.sched_open)
+            setOnClickListener { context.startActivity(Intent(context, ScheduleActivity::class.java)) }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(context, 12) })
         // A button that shows exactly what Android and Jarvis each think, which is what is needed to find out why phone control isn't working.
         box.addView(Button(context).apply {
             text = context.getString(R.string.acc_test)

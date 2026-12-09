@@ -50,4 +50,24 @@ class WakeTemplatesTest {
         assertEquals(a.count(), b.count())
         assertEquals(a.threshold, b.threshold, 1e-9)
     }
+
+    @Test fun keepsLearningFromUseButIgnoresOtherSounds() {
+        val mine = listOf(300.0, 520.0, 410.0)
+        val other = listOf(700.0, 250.0, 900.0, 330.0)
+        val t = WakeTemplates(File.createTempFile("wake", ".bin"))
+        assertTrue(t.enroll((0 until 4).map { word(mine, 0.9 + 0.05 * it, it) }))
+        assertTrue(t.learn(word(mine, 1.12, 40)))          // another way of saying it: learned
+        assertEquals(5, t.count())
+        assertTrue(!t.learn(word(other, 1.0, 41)))          // a different sound (a false wake-up) is not learned
+        assertEquals(5, t.count())
+    }
+
+    @Test fun moreRecordingsCanBeAddedLater() {
+        val mine = listOf(300.0, 520.0, 410.0)
+        val t = WakeTemplates(File.createTempFile("wake", ".bin"))
+        assertTrue(t.enroll((0 until 3).map { word(mine, 0.9 + 0.05 * it, it) }))
+        assertTrue(t.enroll((10 until 20).map { word(mine, 0.85 + 0.03 * (it % 8), it) }, append = true))
+        assertEquals(13, t.count())
+        assertTrue(t.distance(word(mine, 1.0, 77)) < t.threshold)
+    }
 }

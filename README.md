@@ -55,10 +55,12 @@ This is a personal fork of [judejulius/jarvis](https://github.com/judejulius/jar
 - A chime, a short buzz, the screen waking and a **pop-up over the lock screen** when you call Jarvis.
 - **Teach Jarvis my voice** (Settings): record "Hey Jarvis" and "Jarvis" three times each. Jarvis keeps a sound fingerprint of your own voice and matches what you say against it (dynamic time warping), so any accent or pronunciation works. It also learns how the speech recogniser spells you. Many accent spellings of "Jarvis" are built in too.
 - The conversation stays open (listening quietly) until you say "stop" or ten minutes pass. "Hey Jarvis" or "stop" during a task stops it at once.
-- Optional: the wake word can **open Gemini** instead of Jarvis.
+- Teaching can be **quick (10), thorough (30) or maximum (50) recordings**, with prompts to say it fast, slow, loud, soft and from far away. Jarvis keeps learning from real use (a wake-up that is followed by a command is added to your voice), and Settings shows how the recogniser has heard you say it. (Adding hundreds of extra spellings to the built-in detector was tested and made it *worse*, so it was not done.)
+- Optional: the wake word can **open Gemini** instead of Jarvis, using the phone's assistant key, an assistant request or the Gemini app (pick one in Settings; "Test" tries it now).
+- After the wake word Jarvis keeps listening, even if you say nothing, until you say "stop" or press Stop. Saying "wait", "stop" or "Jarvis" while it talks stops the speech and the task and it listens again. The pop-up stays on screen for the whole conversation instead of closing and reopening, and captions appear as you speak.
 
 **Knowing things**
-- **Live internet knowledge for every model, including the small one on the phone:** web results, Google News, Wikipedia, weather (Open-Meteo) and the text of the top pages are put in front of the model with your question. The agent also has a `web_search` tool.
+- **Live internet knowledge for every model, including the small one on the phone** (news answers give exactly the number of items you ask for, "top 10 news today in Tamil Nadu", newest first, with sources): web results, Google News, Wikipedia, weather (Open-Meteo) and the text of the top pages are put in front of the model with your question. The agent also has a `web_search` tool.
 - **Online model first.** The on-phone model is used only when there is no internet or the online model can't be reached ("Offline only" is still available).
 
 **Doing things**
@@ -67,13 +69,17 @@ This is a personal fork of [judejulius/jarvis](https://github.com/judejulius/jar
 - **Wi-Fi, mobile data, Bluetooth, airplane mode, hotspot, location, Do Not Disturb, auto-rotate, battery saver, dark theme, NFC** by voice, offline, with no AI model.
 - **Calls** go straight through; Jarvis asks only when several contacts sound alike. Tamil names (English or Tamil script) are matched by sound.
 - **Scheduling that works offline:** "call Rahul tomorrow at 5 pm and tell him I'll be late"; "at 6 am turn on Wi-Fi" (unlocks, does it, locks again); "remind me every day at 8 to take my tablet"; "what's scheduled?".
-- **Gym log:** "today I did bench press 40 kg and deadlift 100 kg"; later, "how much bench press did I do last time?" Jarvis tells you, says how long you have been at that weight and when to add more, and sets a reminder for next week.
+- **Gym log** (understands "forty kilos", "40 kg on bench press", "hundred kilos for deadlift"): "today I did bench press 40 kg and deadlift 100 kg"; later, "how much bench press did I do last time?" Jarvis tells you, says how long you have been at that weight and when to add more, and sets a reminder for next week.
 - **Email:** summarise the inbox, and write mail (Jarvis reads the draft back and sends only after you say yes).
+- **Schedule screen** (Settings → Scheduled tasks and reminders): choose a date and time, type what Jarvis should do ("call customer care", "turn on Wi-Fi") or what to remind you of; at that time Jarvis wakes and unlocks the phone, does it and locks it again. "Run now" tests an entry. Spoken delays work too: "call my friend in 30 seconds".
+- **Works without internet or any model:** sums, percentages and unit conversions ("what is 15 percent of 2400", "convert 5 km to miles"), "brief me" (time, battery, what is coming up, last workout), "what can you do", reminders, scheduled tasks, switches, calls, unlock, workout log.
+- **Remembers what you tell it:** plain statements such as "my mother's birthday is on March 3" or "I work at ..." are remembered without saying "remember".
+- **Smart home:** your own voice commands (same screen): a phrase plus a web address (Home Assistant, IFTTT or any webhook), for example "turn on the fan". A device on your home network works without internet.
 - **Backup and restore** (Settings): one password-protected file with everything Jarvis knows, for a new phone.
 
 **Look and behaviour**
 - A glass-and-HUD design: a glowing arc-reactor, frosted translucent cards, electric blue (#7DF9FF).
-- A quiet standby notification (its buttons appear only while you talk to Jarvis). Android always shows a microphone indicator while an app listens, and lists it in "Active apps"; only the phone's built-in assistant can avoid that.
+- The notification always has **Talk, Stop task and Turn off**. Android always shows a microphone indicator while an app listens, and lists it in "Active apps"; only the phone's built-in assistant can avoid that.
 - **Access and permissions** card in Settings (phone control, show over the lock screen, full-screen pop-ups, exact alarms, battery), and a shareable **diagnostic log**.
 
 **Build**

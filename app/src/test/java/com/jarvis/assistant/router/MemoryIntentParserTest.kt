@@ -51,4 +51,14 @@ class MemoryIntentParserTest {
         assertNull(p("remember that"))
         assertNull(p(""))
     }
+
+    @Test fun rememberedWithoutBeingAskedToRemember() {
+        assertEquals(MemoryIntent.Remember("my mother's birthday is on March 3", false), p("my mother's birthday is on March 3"))
+        assertEquals(MemoryIntent.Remember("I work at Infosys as an engineer", false), p("I work at Infosys as an engineer"))
+        assertEquals(MemoryIntent.Remember("I am allergic to peanuts", false), p("I am allergic to peanuts."))
+        assertNull(p("what is my name"))
+        assertNull(p("my phone is on the table"))
+        assertNull(p("I like to open the camera"))
+        assertNull(p("call my mother"))
+    }
 }

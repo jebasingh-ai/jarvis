@@ -49,6 +49,18 @@ sealed interface FastCommand {
     /** "How much bench press did I do last time?" */
     data class WorkoutQuery(val text: String) : FastCommand
 
+    /** One of the person's own phrases ("turn on the fan"): opens its web address (a smart-home webhook). */
+    data class Custom(val phrase: String, val url: String) : FastCommand
+
+    /** A sum, percentage or unit conversion, answered without internet or a model. */
+    data class Calc(val text: String) : FastCommand
+
+    /** "What can you do?" */
+    data object Help : FastCommand
+
+    /** "Brief me": the time, battery, what is coming up today and the last workout, all from the phone. */
+    data object Briefing : FastCommand
+
     /** "What's scheduled?" */
     data object ListScheduled : FastCommand
 

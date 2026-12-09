@@ -63,17 +63,28 @@ object FastCommandRouter {
     private val TOGGLE_PAGES = setOf("wifi", "bluetooth", "airplane", "hotspot", "data", "location", "dnd", "rotate", "batterysaver", "dark", "nfc")
     private val TOGGLE_OK = setOf("turn", "switch", "on", "off", "enable", "disable", "the", "wifi", "wi", "fi", "bluetooth", "airplane", "flight", "mode", "hotspot", "mobile", "data", "location", "gps", "do", "not", "disturb", "dnd", "auto", "rotate", "rotation", "battery", "saver", "power", "saving", "dark", "mode", "theme", "nfc", "karo", "kar", "do", "chalu", "band", "shuru", "kholo")
 
+    /** The person's own phrases and their web addresses (see CustomCommands). */
+    @Volatile var customPhrases: Map<String, String> = emptyMap()
+
+    private val HELP = Regex("""^(?:jarvis )?(?:what can you do|what all can you do|what are your features|what are your abilities|help|help me|show me what you can do|what do you know how to do)(?: please)?$""")
+    private val BRIEFING = Regex("""^(?:jarvis )?(?:(?:brief me|give me (?:a |my )?(?:daily )?(?:briefing|summary of my day)|(?:my )?(?:daily|morning) briefing|what s my day like|what is my day like|what s on today|what is on today|what do i have today))(?: please)?$""")
     private val WORKOUT_LOG_START = setOf("today", "yesterday", "i", "log", "logged", "record", "my", "gym", "workout", "did", "put", "lifted", "add", "added", "bench", "deadlift", "squat")
     private val WORKOUT_QUERY = Regex("""\b(last time|previous|last week|last session|before|how much|what weight|which weight|how many kg|progress)\b""")
     private val WORKOUT_WORDS = Regex("""\b(bench|deadlift|squat|press|curl|row|pull ?up|pulldown|lift|lifted|workout|gym|weights?|kg)\b""")
 
     /** Gym talk: weights to log, or a question about what was lifted before. */
     private fun workout(t: String, raw: String): FastCommand? {
-        val hasWeight = Regex("""\d\s*(?:kg|kgs|kilo|kilos|kilogram|kilograms)\b""").containsMatchIn(t)
-        if (hasWeight && t.substringBefore(' ') in WORKOUT_LOG_START) return FastCommand.LogWorkout(raw.lowercase())
+        val spoken = com.jarvis.assistant.memory.WorkoutLog.numberWordsToDigits(raw.lowercase())
+        val hasWeight = Regex("""\d\s*(?:kg|kgs|kilo|kilos|kilogram|kilograms|k g|lb|lbs|pound|pounds)\b""").containsMatchIn(spoken)
+        val gym = Regex("""\b(bench|deadlift|dead lift|squats?|press|curl|row|pull ?ups?|pulldown|lunges?|dips?|workout|gym|reps?|sets?|lifted|lifting|weights?)\b""").containsMatchIn(spoken)
+        if (hasWeight && (t.substringBefore(' ') in WORKOUT_LOG_START || gym) && !WORKOUT_QUESTION_CONVERT.containsMatchIn(spoken)) return FastCommand.LogWorkout(spoken)
         if (!hasWeight && WORKOUT_QUERY.containsMatchIn(t) && WORKOUT_WORDS.containsMatchIn(t) && !t.startsWith("open ")) return FastCommand.WorkoutQuery(t)
+        if (!hasWeight && Regex("""\b(my )?(last|previous|latest) (workout|gym)\b|\bshow (me )?my (workouts?|gym log)\b|\bwhat did i (lift|do at the gym)\b""").containsMatchIn(t)) return FastCommand.WorkoutQuery(t)
         return null
     }
+
+    /** "what is 5 kg in pounds" is a conversion, not a workout. */
+    private val WORKOUT_QUESTION_CONVERT = Regex("""\b(convert|in (pounds|kilos|kg|lbs)|to (pounds|kilos|kg|lbs)|how many (pounds|kilos|kg))\b""")
 
     private val LIST_SCHEDULED = Regex("""^(?:what(?:'s| s|s| is| are)?|show|list|tell me)(?: my| the| all)? (?:scheduled|reminders|upcoming|schedule)(?: tasks| things| calls| reminders)?(?: have i)?$|^what reminders do i have$""")
     private val REMIND = Regex("""^(?:please )?(?:remind me|set (?:a )?reminder|reminder)(?: to| about| that| for)? (.+)$""")
@@ -158,11 +169,15 @@ object FastCommandRouter {
     fun parse(raw: String): FastCommand? {
         val t = Lexicon.clean(raw)
         if (t.isEmpty()) return null
+        customPhrases[t]?.let { return FastCommand.Custom(t, it) }
         scheduleCall(t)?.let { return it }
         remind(t)?.let { return it }
         scheduleTask(t)?.let { return it }
         if (LIST_SCHEDULED.matches(t)) return FastCommand.ListScheduled
         workout(t, raw)?.let { return it }
+        if (QuickMath.answer(raw) != null) return FastCommand.Calc(raw)
+        if (HELP.matches(t)) return FastCommand.Help
+        if (BRIEFING.matches(t)) return FastCommand.Briefing
         GuideTopic.parse(t)?.let { return it }
         val words = t.split(' ')
         if (words.size > MAX_WORDS) return null

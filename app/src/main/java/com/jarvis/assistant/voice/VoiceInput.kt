@@ -310,6 +310,14 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
     private val enrollUtterance = Utterance()
     @Volatile private var enrollCapture: ((FloatArray) -> Unit)? = null
 
+    private fun flatten(chunks: Collection<FloatArray>): FloatArray {
+        val list = chunks.toList().takeLast(14)
+        val out = FloatArray(list.sumOf { it.size })
+        var pos = 0
+        for (c in list) { System.arraycopy(c, 0, out, pos, c.size); pos += c.size }
+        return out
+    }
+
     /** True once the person has recorded their own wake word ("Teach Jarvis my voice"). */
     val hasTemplates: Boolean get() = templates.isReady
 
@@ -323,7 +331,19 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
     fun cancelCapture() { enrollCapture = null }
 
     /** Learns the person's voice from [utterances]; false if too few were usable. */
-    fun saveTemplates(utterances: List<FloatArray>): Boolean = templates.enroll(utterances)
+    fun saveTemplates(utterances: List<FloatArray>, append: Boolean = false): Boolean = templates.enroll(utterances, append)
+
+    /** The audio just before the last wake-up by the keyword model or the transcription check, kept until the person's command confirms it was real. */
+    @Volatile private var pendingLearn: FloatArray? = null
+
+    /** The wake-up was real (a command followed): add what was heard to the person's voice recordings. Call off the main thread. */
+    fun confirmWakeLearning() {
+        val audio = pendingLearn ?: return
+        pendingLearn = null
+        if (templates.learn(audio)) com.jarvis.assistant.util.DiagLog.add("voice", "learned from use: now ${templates.count()} voice recordings")
+    }
+
+    fun templateCount(): Int = templates.count()
 
     fun clearTemplates() = templates.clear()
 
@@ -521,6 +541,7 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
                                 afterWake.addAll(recent) // includes "Jarvis" itself; clean() strips it from the text
                                 capturing = recognizer != null
                             }
+                            if (templates.isReady) pendingLearn = flatten(recent)
                             recent.clear()
                             speechSinceWake = false
                             main.post { onWake() }
@@ -553,6 +574,7 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
                                 afterWake.addAll(recent)
                                 capturing = true
                             }
+                            if (templates.isReady) pendingLearn = flatten(recent)
                             recent.clear()
                             speechSinceWake = false
                             main.post { onWake() }

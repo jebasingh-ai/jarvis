@@ -29,6 +29,13 @@ Jarvis watches for this and sends a notification ("Phone control needs reconnect
 
 From then on Jarvis switches its own phone control off and on again whenever it gets stuck (and right after every update), and can switch it on for you.
 
+## Things worth setting up
+
+- **Teach Jarvis my voice** (Settings → My voice): do *Thorough* once in a quiet place; it keeps improving by itself as you use it.
+- **Scheduled tasks and reminders** (Settings → Access and permissions → Scheduled tasks and reminders): pick a date and time, type "call customer care" or "turn on Wi-Fi", and choose *Do it for me* or *Remind me*. Use *Run now* to test an entry.
+- **Smart home** (same screen, "My voice commands"): a phrase plus a link, for example `turn on the fan` and your Home Assistant webhook address.
+- **Gemini**: set Gemini as the default digital assistant in Android, then switch on "open Gemini" in Settings → My voice and press *Test opening Gemini now*. If nothing happens, tap the method button to try another way.
+
 ## If something doesn't work
 
 - Open **Settings → Access and permissions**. A line showing OFF is the usual cause (for example "I can't control the phone yet" means Phone control is OFF).

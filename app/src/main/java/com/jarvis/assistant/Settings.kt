@@ -285,6 +285,11 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("wake_gemini", false)
         set(v) = prefs.edit().putBoolean("wake_gemini", v).apply()
 
+    /** How "open Gemini when I say Hey Jarvis" starts the assistant: "key" (the phone's assistant key), "intent" (assistant request) or "app". */
+    var geminiMethod: String
+        get() = prefs.getString("gemini_method", "key").let { if (it == "intent" || it == "app") it else "key" } ?: "key"
+        set(v) = prefs.edit().putString("gemini_method", v).apply()
+
     /** Ask before placing calls or sending messages. */
     var confirmSensitive: Boolean
         get() = prefs.getBoolean("confirm_sensitive", true)

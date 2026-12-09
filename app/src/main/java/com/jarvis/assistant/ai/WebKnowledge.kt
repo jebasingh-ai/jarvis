@@ -57,6 +57,11 @@ object WebKnowledge {
         return ("WEB RESULTS (fetched live just now; today is $today):\n" + parts.joinToString("\n\n")).take(maxChars)
     }
 
+    /** Opens a web address (a smart-home webhook) and returns the HTTP status code, or null if it could not be reached. */
+    fun ping(url: String): Int? = runCatching {
+        client.newCall(Request.Builder().url(url).header("User-Agent", UA).build()).execute().use { it.code }
+    }.getOrNull()
+
     /** For the phone agent's web_search tool: the same results, as plain text. */
     fun search(query: String): String = contextFor(query, 6000) ?: "The internet search returned nothing (maybe there is no connection)."
 
@@ -131,13 +136,26 @@ object WebKnowledge {
     }
 
     private fun news(question: String): String? {
-        val topic = question.lowercase().replace(Regex("\\b(latest|news|headlines?|about|on|today|today's|what's|whats|what is|the|tell me|give me|any|update|breaking|happening|happened)\\b"), " ").replace(Regex("\\s+"), " ").trim()
-        val url = if (topic.length < 3) "https://news.google.com/rss?hl=en-IN&gl=IN&ceid=IN:en"
-        else "https://news.google.com/rss/search?hl=en-IN&gl=IN&ceid=IN:en&q=" + URLEncoder.encode(topic, "UTF-8")
-        val xml = get(url) ?: return null
-        val items = parseNews(xml).take(6)
+        val t = question.lowercase()
+        val wanted = Regex("""\btop (\d{1,2})\b|\b(\d{1,2}) (?:news|headlines|stories|updates)\b""").find(t)
+            ?.let { (it.groupValues[1].ifEmpty { it.groupValues[2] }).toIntOrNull() }?.coerceIn(3, 15) ?: 8
+        val inTamil = Regex("""\bin tamil\b|\btamil news\b|தமிழ்""").containsMatchIn(t)
+        val recent = Regex("""\b(today|latest|now|breaking|current|todays|today's|tonight|this morning)\b""").containsMatchIn(t)
+        var topic = t.replace(Regex("""\b(top \d+|\d+ (news|headlines|stories|updates)|latest|news|headlines?|about|on|in tamil|in english|today|todays|today's|what's|whats|what is|the|tell me|give me|any|update|updates|breaking|happening|happened|now|current|please|in|for|of|from)\b"""), " ")
+            .replace(Regex("\\s+"), " ").trim()
+        topic = topic.replace("tamilnadu", "Tamil Nadu").replace("tamil nadu", "Tamil Nadu").replace("chennai", "Chennai").replace("india", "India")
+        val edition = if (inTamil) "hl=ta&gl=IN&ceid=IN:ta" else "hl=en-IN&gl=IN&ceid=IN:en"
+        fun fetch(query: String): List<String> {
+            val url = if (query.isBlank()) "https://news.google.com/rss?$edition"
+            else "https://news.google.com/rss/search?$edition&q=" + URLEncoder.encode(query, "UTF-8")
+            return parseNews(get(url) ?: return emptyList())
+        }
+        var items = fetch(if (topic.length >= 3) topic + if (recent) " when:1d" else "" else "")
+        if (items.size < 3 && topic.length >= 3) items = fetch(topic) // nothing in the last day: take the newest there is
+        items = items.take(wanted)
         if (items.isEmpty()) return null
-        return "Latest news${if (topic.length >= 3) " on \"$topic\"" else ""}:\n" + items.joinToString("\n") { "- $it" }
+        return "NEWS${if (topic.length >= 3) " about $topic" else " (top stories in India)"}, newest first, ${items.size} items. When asked for a list, give each as a numbered one-line item with its source:\n" +
+            items.mapIndexed { i, it -> "${i + 1}. $it" }.joinToString("\n")
     }
 
     fun parseNews(xml: String): List<String> =

@@ -56,10 +56,14 @@ class TaskIsland(private val service: AccessibilityService) {
 
     val isShowing get() = ui != null
 
+    /** While true the island stays on screen between listening, working and speaking instead of closing and reopening. */
+    @Volatile var pinned = false
+
     // ---- States ----
 
     /** Jarvis heard "Hey Jarvis" (or asked a question) and is listening. */
     fun listening(partialText: (() -> String)? = null, level: (() -> Float)? = null) {
+        if (mode == Mode.DONE || mode == Mode.FAILED) { task = null; status = "" } // a new turn: forget the last answer
         mode = Mode.LISTENING
         partial = partialText
         micLevel = level
@@ -127,7 +131,7 @@ class TaskIsland(private val service: AccessibilityService) {
 
     private fun scheduleDismiss() {
         main.removeCallbacks(dismiss)
-        if ((mode == Mode.DONE || mode == Mode.FAILED) && !speaking && !expanded) main.postDelayed(dismiss, 4000)
+        if (!pinned && (mode == Mode.DONE || mode == Mode.FAILED) && !speaking && !expanded) main.postDelayed(dismiss, 4000)
     }
 
     // ---- Drawing the content ----

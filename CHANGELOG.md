@@ -4,6 +4,19 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
+### Version 9 (this fork)
+- **"Call in 30 seconds" now waits 30 seconds** (the time parser only knew minutes and hours; it now understands seconds, "half an hour", spoken numbers).
+- **Interrupting**: "wait", "stop" or "Jarvis" while Jarvis talks or works stops it and listens again (before, it stopped listening too). After "Hey Jarvis", Jarvis keeps listening even in silence until you say stop.
+- **Steadier pop-up**: the island stays for the whole conversation instead of closing and reopening; captions update every 60 ms.
+- **No spoken "please unlock"**: while the phone is locked Jarvis shows it on screen, keeps listening and does the task as soon as the phone is unlocked (waits up to 3 minutes).
+- **Notification buttons** Talk, Stop task and Turn off are always shown.
+- **Gemini hand-off** now tries the phone's assistant key first; choose the method and test it in Settings.
+- **Voice teaching**: 10, 30 or 50 recordings, kept and added to, learns from real use, and shows how you were heard.
+- **Workout log** understands spoken numbers and different word orders; **plain facts about you are remembered automatically**.
+- **Schedule screen** with date and time pickers, a task box, reminders, tasks, daily repeat, list and "Run now".
+- **Offline smart basics** (sums, conversions, briefing, help) and **custom voice commands** for smart-home webhooks.
+- Clearer news answers with exact item counts; Tamil Nadu and Tamil-language news.
+
 ### Version 8 (this fork)
 - **Fixed the build error in v7** (`AccessCard.kt` was missing an import). The build is now also checked against stand-ins for the app's libraries and generated resources before release, which is how the mistake was found.
 

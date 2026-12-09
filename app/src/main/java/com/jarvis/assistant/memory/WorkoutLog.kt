@@ -67,21 +67,79 @@ class WorkoutLog(context: Context) {
             return sb.toString()
         }
 
-        private val LEADING = Regex("^(?:and |also |then |today |yesterday |i |did |put |lifted |lift |added |add |log |logged |record |my |workout |gym |on |the )+")
-        private val ITEM = Regex("""([a-z][a-z \-]{2,30}?)\s+(\d+(?:\.\d+)?)\s*(?:kg|kgs|kilo|kilos|kilogram|kilograms)\b(?:\s*(?:for|x)?\s*(\d+)\s*reps?)?""")
-        private val KNOWN = listOf("bench press", "incline bench press", "deadlift", "squat", "overhead press", "shoulder press", "barbell row", "lat pulldown",
-            "pull up", "bicep curl", "tricep extension", "leg press", "leg curl", "leg extension", "calf raise", "chest fly", "dumbbell press", "hip thrust")
+        private val LEADING = Regex("^(?:and |also |then |today |yesterday |this morning |tonight |i |did |put |lifted |lift |lifting |added |add |log |logged |record |my |workout |gym |on |the |a |an |some |did |do |done |completed |finished )+")
+        private val UNIT = "(?:kg|kgs|kilo|kilos|kilogram|kilograms|kilogramme|kilogrammes|k g|lb|lbs|pound|pounds)"
+        // "bench press 40 kg", "bench press with 40 kg", "bench press at forty kilos"
+        private val FORWARD = Regex("""([a-z][a-z \-]{2,30}?)\s+(?:with |at |of |for |using |is |was |did |put |lifted )*(\d+(?:\.\d+)?)\s*($UNIT)\b(?:\s*(?:for|x)?\s*(\d+)\s*reps?)?""")
+        // "40 kg on bench press", "40 kilos for deadlift"
+        private val BACKWARD = Regex("""(\d+(?:\.\d+)?)\s*($UNIT)\s+(?:on|for|in|of|at|with|during)\s+(?:the\s+)?([a-z][a-z \-]{2,30}?)(?=\s+(?:and|then|also|for|with|reps?|sets?)\b|[,.;]|$)""")
+        private val KNOWN = listOf("incline bench press", "bench press", "deadlift", "squat", "overhead press", "shoulder press", "military press", "barbell row", "lat pulldown",
+            "pull up", "bicep curl", "tricep extension", "tricep pushdown", "leg press", "leg curl", "leg extension", "calf raise", "chest fly", "dumbbell press", "hip thrust",
+            "chest press", "lunge", "dip", "push up", "curl", "row", "snatch", "clean and jerk")
+        private val ONES = mapOf("zero" to 0, "one" to 1, "two" to 2, "three" to 3, "four" to 4, "five" to 5, "six" to 6, "seven" to 7, "eight" to 8, "nine" to 9, "ten" to 10,
+            "eleven" to 11, "twelve" to 12, "thirteen" to 13, "fourteen" to 14, "fifteen" to 15, "sixteen" to 16, "seventeen" to 17, "eighteen" to 18, "nineteen" to 19)
+        private val TENS = mapOf("twenty" to 20, "thirty" to 30, "forty" to 40, "fifty" to 50, "sixty" to 60, "seventy" to 70, "eighty" to 80, "ninety" to 90)
 
-        /** "today I did bench press 40 kg, deadlift 100 kg" -> two entries. Empty if the sentence has no weights. */
+        /** The number starting at [words][i], as digits, and how many words it used: "forty five" -> ("45", 2), "a hundred and ten" -> ("110", 5). */
+        private fun numberAt(words: List<String>, i: Int): Pair<String, Int>? {
+            fun w(k: Int) = words.getOrNull(k)?.trim(',', ';', '.')
+            var k = i
+            var total = 0
+            var found = false
+            if ((w(k) == "a" || w(k) == "one") && w(k + 1) == "hundred") { total = 100; k += 2; found = true; if (w(k) == "and") k++ }
+            else if (w(k) == "hundred") { total = 100; k += 1; found = true; if (w(k) == "and") k++ } // "hundred kilos"
+            val tens = TENS[w(k)]
+            val ones = ONES[w(k)]
+            when {
+                tens != null -> { total += tens; k++; found = true; ONES[w(k)]?.takeIf { it in 1..9 }?.let { total += it; k++ } }
+                ones != null && (found || w(i) != "a") -> { total += ones; k++; found = true }
+            }
+            if (!found) return null
+            var text = total.toString()
+            if (w(k) == "point") {
+                val frac = ONES[w(k + 1)]
+                if (frac != null && frac in 0..9) { text += ".$frac"; k += 2 }
+            }
+            return text to (k - i)
+        }
+
+        /** "forty five" -> "45", "a hundred and ten" -> "110", "forty two point five" -> "42.5". Digits are left alone. */
+        fun numberWordsToDigits(text: String): String {
+            val words = text.split(' ')
+            val out = ArrayList<String>()
+            var i = 0
+            while (i < words.size) {
+                val n = numberAt(words, i)
+                if (n != null) { out += n.first; i += n.second } else { out += words[i]; i++ }
+            }
+            return out.joinToString(" ")
+        }
+
+        /** "today I did bench press 40 kg and deadlift 100 kg" -> two entries. Empty if the sentence has no weights. */
         fun parse(text: String, now: Long = System.currentTimeMillis()): List<Entry> {
-            val t = text.lowercase().replace(Regex("[,;]| and "), " | ").replace('|', ' ')
-            return ITEM.findAll(t).mapNotNull { m ->
-                var name = m.groupValues[1].trim()
+            val t = numberWordsToDigits(text.lowercase().replace(Regex("[,;]| and "), " | ").replace('|', ' ').replace(Regex("\\s+"), " "))
+            val found = ArrayList<Entry>()
+            fun kg(value: String, unit: String): Double = value.toDouble().let { if (unit.startsWith("lb") || unit.startsWith("pound")) Math.round(it / 2.20462 * 2) / 2.0 else it }
+            fun clean(raw: String): String? {
+                var name = raw.trim().replace(Regex("\\s+(with|at|of|for|on|using|did|put|lifted|is|was)$"), "")
                 name = LEADING.replace(name, "").trim()
-                KNOWN.firstOrNull { name.endsWith(it) }?.let { name = it }
-                name = name.replace("bench", "bench press").replace("press press", "press").replace("benchpress", "bench press")
-                if (name.length < 3) null else Entry(now, normalize(name), m.groupValues[2].toDouble(), m.groupValues[3].toIntOrNull())
-            }.toList()
+                KNOWN.firstOrNull { name.endsWith(it) || name.contains(it) }?.let { name = it }
+                name = name.replace(Regex("^bench$"), "bench press").replace("benchpress", "bench press").replace("dead lift", "deadlift").replace("pull ups", "pull up").replace("squats", "squat")
+                return if (name.length < 3) null else normalize(name)
+            }
+            val used = ArrayList<IntRange>()
+            for (m in FORWARD.findAll(t)) {
+                val name = clean(m.groupValues[1]) ?: continue
+                found += Entry(now, name, kg(m.groupValues[2], m.groupValues[3]), m.groupValues[4].toIntOrNull())
+                used += m.range
+            }
+            for (m in BACKWARD.findAll(t)) {
+                if (used.any { it.first <= m.range.first && m.range.last <= it.last }) continue
+                val name = clean(m.groupValues[3]) ?: continue
+                if (found.any { it.exercise == name && it.kg == kg(m.groupValues[1], m.groupValues[2]) }) continue
+                found += Entry(now, name, kg(m.groupValues[1], m.groupValues[2]), null)
+            }
+            return found
         }
 
         fun normalize(name: String): String {

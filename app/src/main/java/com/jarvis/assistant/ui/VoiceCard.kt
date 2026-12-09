@@ -45,13 +45,12 @@ object VoiceCard {
         refresh()
         box.addView(status)
 
-        val teach = Button(context).apply {
-            text = context.getString(R.string.voice_teach)
-            setOnClickListener {
-                if (!settings.switchedOn) { Toast.makeText(context, R.string.voice_turn_on, Toast.LENGTH_LONG).show(); return@setOnClickListener }
+        fun startTeaching(count: Int) {
+            run {
+                if (!settings.switchedOn) { Toast.makeText(context, R.string.voice_turn_on, Toast.LENGTH_LONG).show(); return }
                 JarvisService.enrollStatus = context.getString(R.string.voice_starting)
                 JarvisService.enrollFinished = false
-                JarvisService.start(context, JarvisService.ACTION_ENROLL)
+                JarvisService.start(context, JarvisService.ACTION_ENROLL, count.toString())
                 val message = TextView(context).apply {
                     setPadding(dp(context, 24), dp(context, 20), dp(context, 24), dp(context, 8))
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
@@ -76,7 +75,20 @@ object VoiceCard {
                 main.postDelayed(poll, 400)
             }
         }
-        box.addView(teach, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(context, 8) })
+        for ((count, label) in listOf(10 to R.string.voice_teach_quick, 30 to R.string.voice_teach_thorough, 50 to R.string.voice_teach_max)) {
+            box.addView(Button(context).apply {
+                text = context.getString(label)
+                setOnClickListener { startTeaching(count) }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(context, 6) })
+        }
+        // The record of how the recogniser has heard the wake word from this person.
+        val heardAs = label("", 12f, dim, 10)
+        fun showHeard() {
+            val phrases = settings.learnedWakePhrases.toList().takeLast(14)
+            heardAs.text = if (phrases.isEmpty()) "" else context.getString(R.string.voice_heard_as, phrases.joinToString(", ") { "“$it”" })
+        }
+        showHeard()
+        box.addView(heardAs)
 
         val forget = Button(context).apply {
             text = context.getString(R.string.voice_forget)
@@ -91,6 +103,21 @@ object VoiceCard {
             setOnCheckedChangeListener { _, checked -> settings.wakeOpensGemini = checked }
         }
         box.addView(gemini, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(context, 14) })
+        // How Gemini is started. If one way does nothing on this phone, try the next; "Test" does it now so you can see.
+        val methods = listOf("key" to R.string.gemini_method_key, "intent" to R.string.gemini_method_intent, "app" to R.string.gemini_method_app)
+        val methodButton = Button(context)
+        fun showMethod() { methodButton.text = context.getString(R.string.gemini_method, context.getString(methods.first { it.first == settings.geminiMethod }.second)) }
+        showMethod()
+        methodButton.setOnClickListener {
+            val next = methods[(methods.indexOfFirst { it.first == settings.geminiMethod } + 1) % methods.size].first
+            settings.geminiMethod = next
+            showMethod()
+        }
+        box.addView(methodButton)
+        box.addView(Button(context).apply {
+            text = context.getString(R.string.gemini_test)
+            setOnClickListener { JarvisService.start(context, JarvisService.ACTION_TEST_GEMINI) }
+        })
 
         box.addView(label(context.getString(R.string.diag_hint), 12f, dim, 16))
         val share = Button(context).apply {

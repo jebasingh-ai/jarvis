@@ -33,16 +33,42 @@ class WakeTemplates(private val file: File) {
 
     // ---- learning ----
 
-    /** Learns from the recorded [utterances] (16 kHz audio). Returns false if too few of them were usable. */
-    fun enroll(utterances: List<FloatArray>): Boolean {
+    /**
+     * Learns from the recorded [utterances] (16 kHz audio). With [append] the new recordings are added to the ones already known, so the
+     * person can keep teaching it. Returns false if too few were usable.
+     */
+    fun enroll(utterances: List<FloatArray>, append: Boolean = false): Boolean {
         val features = utterances.mapNotNull { extract(it) }
-        if (features.size < 3) return false
-        // How different the person's own repeats are from each other sets how strict the match is.
-        var worst = 0.0
-        for (i in features.indices) for (j in i + 1 until features.size) worst = max(worst, dtw(features[i], features[j]))
-        templates = features
-        threshold = (worst * 1.3).coerceIn(0.55, 1.25)
+        if (features.size < 3 && !(append && templates.size + features.size >= 3)) return false
+        templates = if (append) (templates + features).takeLast(MAX_TEMPLATES) else features
+        retune()
+        save()
+        return true
+    }
+
+    /**
+     * Sets how strict the match is from how alike the person's own recordings are to each other: for each recording, how close is the
+     * nearest other one? The usual spread of that sets the limit, so someone who says it very evenly gets a tighter match.
+     */
+    private fun retune() {
+        val t = templates
+        val nearest = t.indices.map { i -> t.indices.filter { it != i }.minOf { j -> dtw(t[i], t[j]) } }.sorted()
+        val typical = nearest[(nearest.size * 0.9).toInt().coerceAtMost(nearest.size - 1)]
+        threshold = (typical * 1.6).coerceIn(0.55, 1.1)
         prefixThreshold = min(1.45, threshold * 1.9)
+    }
+
+    /**
+     * Adds [audio] heard when Jarvis was woken by another detector and then given a command, so the more it is used the better it knows
+     * the voice. Only kept if it sounds like what is already known (so a false wake-up can't spoil it). True if it was added.
+     */
+    fun learn(audio: FloatArray): Boolean {
+        if (!isReady) return false
+        val f = extract(audio) ?: return false
+        val closest = templates.minOf { dtw(f, it) }
+        if (closest > prefixThreshold || closest < 0.05) return false
+        templates = (templates + listOf(f)).takeLast(MAX_TEMPLATES)
+        retune()
         save()
         return true
     }
@@ -90,6 +116,7 @@ class WakeTemplates(private val file: File) {
 
     companion object {
         const val SAMPLE_RATE = 16000
+        const val MAX_TEMPLATES = 60
         private const val FRAME = 400
         private const val HOP = 160
         private const val FFT = 512
