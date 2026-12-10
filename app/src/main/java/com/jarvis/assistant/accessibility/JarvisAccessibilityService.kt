@@ -162,6 +162,11 @@ class JarvisAccessibilityService : AccessibilityService() {
     private fun idLooksSensitive(node: AccessibilityNodeInfo): Boolean =
         node.viewIdResourceName?.substringAfter(":id/")?.lowercase()?.let { SENSITIVE_ID.containsMatchIn(it) } == true
 
+    /** Locks the screen. Unlike pressKey("lock") this works (and is harmless) when the phone is already locked. */
+    fun lockNow(): Boolean = runCatching {
+        if (android.os.Build.VERSION.SDK_INT >= 28) performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN) else false
+    }.getOrDefault(false)
+
     // ---- Phone calls ----
 
     /** Taps the first on-screen control whose text or description is one of [labels] (for example "Speaker", "End call"). */

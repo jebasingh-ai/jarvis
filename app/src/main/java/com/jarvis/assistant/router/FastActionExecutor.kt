@@ -384,8 +384,8 @@ class FastActionExecutor(
         // "Turn on Wi-Fi", "mobile data off", "Bluetooth on": do it, offline, with no model: open the panel and tap the switch.
         if (cmd.toggleRequested && SystemToggles.supports(cmd.page)) {
             a11y?.let { svc ->
-                val out = SystemToggles.set(svc, cmd.page, cmd.turnOn)
-                if (out.handled) return Result(true, out.ok, out.message)
+                val out = runCatching { SystemToggles.set(svc, cmd.page, cmd.turnOn) }.getOrNull()
+                if (out != null && out.handled) return Result(true, out.ok, out.message)
             }
         }
         val action = when (cmd.page) {
@@ -592,13 +592,22 @@ class FastActionExecutor(
         }
         if (!answered) { hangUp(); return Result(true, false, "${contact.name} didn't answer, so I hung up.", irreversible = true) }
         if (message.isNotBlank()) {
-            Thread.sleep(1200)
-            a11y?.clickByLabels("Speaker", "Speakerphone", "Speaker on")
-            runCatching { app.getSystemService(android.media.AudioManager::class.java).isSpeakerphoneOn = true }
-            speak(message)
+            Thread.sleep(1500) // let the person settle after saying hello
+            val am = app.getSystemService(android.media.AudioManager::class.java)
+            // Put the call on speaker and the call volume at the top, so the voice from the phone carries into the call.
+            val tapped = a11y?.clickByLabels("Speaker", "Speakerphone", "Speaker on") == true
+            runCatching {
+                am.isSpeakerphoneOn = true
+                am.setStreamVolume(android.media.AudioManager.STREAM_VOICE_CALL, am.getStreamMaxVolume(android.media.AudioManager.STREAM_VOICE_CALL), 0)
+            }
+            com.jarvis.assistant.util.DiagLog.add("call", "speaker button tapped=$tapped, speaker on=${runCatching { am.isSpeakerphoneOn }.getOrNull()}")
+            Thread.sleep(700)
+            speak("Hello. This is Jarvis, a phone assistant, calling with a message. Here it is: $message")
+            Thread.sleep(1800)
+            speak("I will say it once more: $message")
             Thread.sleep(1500)
-            speak(message) // said twice, in case the first time was missed
-            Thread.sleep(1200)
+            speak("Thank you. Goodbye.")
+            Thread.sleep(900)
         }
         hangUp()
         return Result(true, true, "I called ${contact.name}${if (message.isNotBlank()) " and told them: $message" else ""}, then hung up.", irreversible = true)

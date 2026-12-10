@@ -4,6 +4,15 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
+### Version 10 (this fork)
+- **Fixed a crash loop** found from a real crash report: after a scheduled task, locking the phone again threw "Unlock the device to continue" when the phone was already locked, which crashed the whole app again and again (and made the pop-up and phone control keep dropping out). Locking no longer needs the phone to be unlocked, and failures in background work are now written to the diagnostic log instead of crashing the app.
+- **Safer microphone shutdown** (the microphone thread is finished before its recogniser objects are freed), to remove a likely source of native crashes. The diagnostic report now includes the readable parts of native crash reports.
+- **Mobile data**: "turn on mobile data" no longer falls through to the AI models when the switch can't be found. It also looks in the SIM settings and in the internet panel for the switch that is not Wi-Fi, waits for the phone to finish unlocking, and writes what the screen shows to the diagnostic log.
+- **Scheduled call speech**: the message is now spoken with Android's own voice on the call's audio stream at full volume, with the speaker switched on, a greeting, the message twice, and a goodbye.
+- **Pop-up stays on** whenever Jarvis is listening, working or speaking, and for the whole conversation.
+- **Memory and workout log by typing** (Settings, Access and permissions).
+- **Gemini** now defaults to opening the Gemini app, which is the method that worked.
+
 ### Version 9 (this fork)
 - **"Call in 30 seconds" now waits 30 seconds** (the time parser only knew minutes and hours; it now understands seconds, "half an hour", spoken numbers).
 - **Interrupting**: "wait", "stop" or "Jarvis" while Jarvis talks or works stops it and listens again (before, it stopped listening too). After "Hey Jarvis", Jarvis keeps listening even in silence until you say stop.

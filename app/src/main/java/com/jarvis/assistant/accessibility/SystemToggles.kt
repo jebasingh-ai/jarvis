@@ -40,18 +40,86 @@ object SystemToggles {
 
     fun supports(page: String) = page in TILES || page in PANEL_ROWS
 
-    /** Turns [page] on or off ([on] = null flips it). */
+    /** Turns [page] on or off ([on] = null flips it). Never throws: any problem is logged and reported as "not handled". */
     fun set(svc: JarvisAccessibilityService, page: String, on: Boolean?): Outcome {
         val name = NAMES[page] ?: page
-        var result = if (page in PANEL_ROWS) viaPanel(svc, page, on) else viaQuickSettings(svc, page, on)
-        // Newer phones show the SIM's name instead of "Mobile data" in the internet panel; older ones have a Mobile data tile.
-        if (result == Result.NOT_FOUND && page == "data") result = viaQuickSettings(svc, page, on)
+        val result = try {
+            waitUnlocked(svc, 4000)
+            var r = if (page in PANEL_ROWS) viaPanel(svc, page, on) else viaQuickSettings(svc, page, on)
+            // Newer phones show the SIM's name instead of "Mobile data" in the internet panel: look in the SIM settings, then the tiles.
+            if (r == Result.NOT_FOUND && page == "data") r = viaSimSettings(svc, on)
+            if (r == Result.NOT_FOUND && page == "data") r = viaQuickSettings(svc, page, on)
+            r
+        } catch (e: Exception) {
+            com.jarvis.assistant.util.DiagLog.add("toggle", "$page failed: ${e.javaClass.simpleName}: ${e.message}")
+            Result.NOT_FOUND
+        }
+        com.jarvis.assistant.util.DiagLog.add("toggle", "$page -> $result")
         return when (result) {
             Result.ALREADY -> Outcome(true, true, "$name is already ${if (on == false) "off" else "on"}.")
             Result.CHANGED -> Outcome(true, true, "$name is now ${if (on == false) "off" else if (on == true) "on" else "switched"}.")
             Result.NOT_FOUND -> Outcome(false, false, "")
             Result.FAILED -> Outcome(true, false, "I tapped $name but it didn't change. Android may need you to confirm it.")
         }
+    }
+
+    /** After unlocking, Android takes a moment to report the phone as unlocked; wait for it (the tap helpers refuse to act on a locked phone). */
+    private fun waitUnlocked(svc: JarvisAccessibilityService, timeoutMs: Long) {
+        val km = svc.getSystemService(android.app.KeyguardManager::class.java)
+        val end = SystemClock.elapsedRealtime() + timeoutMs
+        while (km.isKeyguardLocked && SystemClock.elapsedRealtime() < end) Thread.sleep(150)
+        Thread.sleep(300)
+    }
+
+    /** Writes what is on the screen (text, description, whether it is a switch, and its state) to the diagnostic log, to learn a phone's layout. */
+    private fun dump(svc: JarvisAccessibilityService, where: String) {
+        val lines = roots(svc).flatMap { descendants(it, 120) }.mapNotNull { n ->
+            val t = (n.text ?: n.contentDescription)?.toString()?.take(40)
+            if (t.isNullOrBlank() && !n.isCheckable) null else "${t.orEmpty()}${if (n.isCheckable) "[switch ${if (n.isChecked) "on" else "off"}]" else ""}${if (n.isClickable) "*" else ""}"
+        }
+        com.jarvis.assistant.util.DiagLog.add("toggle", "screen at $where: " + lines.take(45).joinToString(" | "))
+    }
+
+    /** A switch in the internet panel that is not the Wi-Fi one (so it is the mobile data one), found by what is around it. */
+    private fun nonWifiSwitch(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        val switches = descendants(root).filter { it.isCheckable }
+        for (sw in switches) {
+            var row: AccessibilityNodeInfo? = sw
+            var context = ""
+            repeat(3) { row = row?.parent; context = row?.let { r -> descendants(r, 30).mapNotNull { n -> (n.text ?: n.contentDescription)?.toString() }.joinToString(" ").lowercase() }.orEmpty() }
+            if (!Regex("wi-?fi|wlan|hotspot|bluetooth|airplane").containsMatchIn(context)) return sw
+        }
+        return null
+    }
+
+    /** Settings > Network > SIMs: open it, step into the SIM if needed, and flip "Mobile data". */
+    private fun viaSimSettings(svc: JarvisAccessibilityService, on: Boolean?): Result {
+        val opened = runCatching { svc.launch(Intent(Settings.ACTION_NETWORK_OPERATOR_SETTINGS)) }.getOrDefault(false) ||
+            runCatching { svc.launch(Intent(Settings.ACTION_WIRELESS_SETTINGS)) }.getOrDefault(false)
+        if (!opened) return Result.NOT_FOUND
+        val labels = listOf("Mobile data", "Cellular data", "Use mobile data", "Data")
+        repeat(3) {
+            val sw = waitFor(2500) { roots(svc).firstNotNullOfOrNull { switchForLabel(it, labels.take(3)) } }
+            if (sw != null) {
+                val out = flip(svc, sw, on)
+                Thread.sleep(250)
+                svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+                return out
+            }
+            // not on this page: step into the SIM or mobile network entry
+            val entry = roots(svc).firstNotNullOfOrNull { r ->
+                descendants(r).firstOrNull { n ->
+                    val l = label(n)
+                    n.isClickable && Regex("^(sims?|mobile network|cellular network|sim cards?)\\b").containsMatchIn(l)
+                } ?: descendants(r).firstOrNull { n -> n.isClickable && Regex("jio|airtel|vodafone|vi\\b|bsnl|idea|sim").containsMatchIn(label(n)) }
+            }
+            if (entry == null) { dump(svc, "SIM settings"); svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK); return Result.NOT_FOUND }
+            svc.clickNodeOrCenter(entry)
+            Thread.sleep(900)
+        }
+        dump(svc, "SIM settings (after steps)")
+        svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+        return Result.NOT_FOUND
     }
 
     private enum class Result { ALREADY, CHANGED, NOT_FOUND, FAILED }
@@ -63,7 +131,8 @@ object SystemToggles {
         val labels = PANEL_ROWS.getValue(page)
         val opened = svc.launch(Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY))
         if (!opened) return Result.NOT_FOUND
-        val switch = waitFor(4000) { roots(svc).firstNotNullOfOrNull { switchForLabel(it, labels) } } ?: run {
+        val switch = waitFor(4000) { roots(svc).firstNotNullOfOrNull { switchForLabel(it, labels) ?: if (page == "data") nonWifiSwitch(it) else null } } ?: run {
+            dump(svc, "internet panel")
             svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
             return Result.NOT_FOUND
         }

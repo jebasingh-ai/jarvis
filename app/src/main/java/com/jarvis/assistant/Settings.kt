@@ -287,7 +287,7 @@ class Settings(context: Context) {
 
     /** How "open Gemini when I say Hey Jarvis" starts the assistant: "key" (the phone's assistant key), "intent" (assistant request) or "app". */
     var geminiMethod: String
-        get() = prefs.getString("gemini_method", "key").let { if (it == "intent" || it == "app") it else "key" } ?: "key"
+        get() = prefs.getString("gemini_method", "app").let { if (it == "intent" || it == "key") it else "app" } ?: "app"
         set(v) = prefs.edit().putString("gemini_method", v).apply()
 
     /** Ask before placing calls or sending messages. */

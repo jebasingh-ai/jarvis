@@ -356,6 +356,9 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
 
     /** Loads the wake word model again (after new phrases were learned). Call [stop] first and [start] in [done]. */
     fun reloadWakeWord(done: (String?) -> Unit) {
+        // Never free the keyword model while the microphone thread could still be using it (that would crash the app).
+        val t = thread
+        if (t != null && t.isAlive && t !== Thread.currentThread()) { done("The microphone is busy; try again in a moment."); return }
         runCatching { spotter?.release() }
         spotter = null
         load(done)

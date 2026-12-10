@@ -18,6 +18,9 @@ class SystemVoice(context: Context) : VoiceEngine {
     var playbackFailed = false
         private set
 
+    /** True while speaking into a phone call: the voice goes out on the call's own audio stream, at full volume. */
+    @Volatile var onCallStream = false
+
     /** The language to speak in (null = the phone's own). Tamil replies need a Tamil voice, which Android's voice engine provides. */
     @Volatile var language: java.util.Locale? = null
     private var appliedLanguage: java.util.Locale? = null
@@ -58,7 +61,11 @@ class SystemVoice(context: Context) : VoiceEngine {
             if (wanted != appliedLanguage) { tts.setLanguage(wanted); appliedLanguage = wanted }
             val id = UUID.randomUUID().toString()
             pending[id] = onDone
-            if (tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, id) == TextToSpeech.ERROR) finish(id, failed = true)
+            val params = if (onCallStream) android.os.Bundle().apply {
+                putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, android.media.AudioManager.STREAM_VOICE_CALL)
+                putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f)
+            } else null
+            if (tts.speak(text, TextToSpeech.QUEUE_FLUSH, params, id) == TextToSpeech.ERROR) finish(id, failed = true)
         }
     }
 

@@ -347,4 +347,19 @@
     <string name="custom_url_hint">The link, for example: http://192.168.1.20:8123/api/webhook/fan_on</string>
     <string name="custom_add">Add voice command</string>
     <string name="custom_invalid">Enter a phrase of at least 3 letters and a link that starts with http:// or https://</string>
+
+    <!-- Notes and workout log by typing -->
+    <string name="notes_open">Memory and workout log (type them in)</string>
+    <string name="notes_title">Memory and workout log</string>
+    <string name="notes_memory">Things Jarvis should remember</string>
+    <string name="notes_memory_hint">Type anything you want Jarvis to always know, for example: my mother\'s birthday is March 3, or I am allergic to peanuts. Jarvis uses these notes when it answers.</string>
+    <string name="notes_memory_input">Type a note</string>
+    <string name="notes_save">Save note</string>
+    <string name="notes_too_short">Type a little more first.</string>
+    <string name="notes_none">Nothing here yet.</string>
+    <string name="notes_workout">Workout log</string>
+    <string name="notes_workout_hint">Type it the way you would say it. Jarvis keeps the weights and tells you what you lifted last time and when to add more.</string>
+    <string name="notes_workout_sentence">For example: bench press 40 kg and deadlift 100 kg</string>
+    <string name="notes_workout_add">Add to workout log</string>
+    <string name="notes_workout_unclear">I could not find an exercise and weight. Try: bench press 40 kg</string>
 </resources>

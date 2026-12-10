@@ -94,7 +94,16 @@ class JarvisService : Service() {
     private val main = Handler(Looper.getMainLooper())
     // A pool, not a single thread: a new command must never wait behind the task it is replacing, and a background
     // answer must keep running while the next command starts.
-    private val worker = Executors.newCachedThreadPool { r -> Thread(r, "jarvis-task").apply { isDaemon = true } }
+    private val workerPool = Executors.newCachedThreadPool { r -> Thread(r, "jarvis-task").apply { isDaemon = true } }
+
+    /** Runs background work; if it throws, the error goes to the diagnostic log instead of crashing the whole app. */
+    private val worker = java.util.concurrent.Executor { task ->
+        workerPool.execute {
+            try { task.run() } catch (e: Throwable) {
+                DiagLog.add("error", "${e.javaClass.simpleName}: ${e.message} at ${e.stackTrace.firstOrNull()}")
+            }
+        }
+    }
     private lateinit var settings: Settings
     private lateinit var speaker: Speaker
     private lateinit var voice: VoiceInput
@@ -365,7 +374,7 @@ class JarvisService : Service() {
         runtime.onStatus = null
         runtime.detach(this)
         history.interruptAll()
-        worker.shutdownNow()
+        workerPool.shutdownNow()
         super.onDestroy()
     }
 
@@ -502,8 +511,8 @@ class JarvisService : Service() {
                 // Wait for the chime to end so it isn't heard as speech, then switch the microphone over to Google.
                 main.postDelayed({
                     if (myListen == listenToken && state == State.LISTENING_COMMAND) {
+                        voice.stop() // Google's recognizer needs the microphone (and the thread is finished before its streams are released)
                         voice.cancelCommand()
-                        voice.stop() // Google's recognizer needs the microphone
                         listenWithGoogle(googleLanguage(), appHints()) { text ->
                             if (myListen == listenToken) {
                                 resumeWakeDetection() // so "Hey Jarvis" or "stop" can interrupt the task that follows
@@ -664,7 +673,7 @@ class JarvisService : Service() {
     /** Speaks [text] and waits until it has been said (used while a call is connected). */
     private fun speakBlocking(text: String) {
         val done = java.util.concurrent.CountDownLatch(1)
-        main.post { speaker.speak(text) { done.countDown() } }
+        main.post { speaker.speakInCall(text) { done.countDown() } } // on the call's audio stream, so the other person can hear it
         done.await(45, java.util.concurrent.TimeUnit.SECONDS)
     }
 
@@ -684,6 +693,7 @@ class JarvisService : Service() {
         update("Calling ${item.name}…")
         Hud.show("Calling ${item.name}…")
         wakeUp()
+        main.post { speaker.warmUp() }
         worker.execute {
             val busy = FastActionExecutor.Result(true, false, "I couldn't make the scheduled call to ${item.name} because I was busy with another task.")
             val result = withUi(true, busy) {
@@ -1522,9 +1532,11 @@ class JarvisService : Service() {
             relockAfterTask = false
             sessionUntil = 0L
             Thread {
-                Thread.sleep(1200)
-                JarvisAccessibilityService.instance?.pressKey("lock")
-                DiagLog.add("schedule", "locked the phone again")
+                runCatching {
+                    Thread.sleep(1200)
+                    val locked = JarvisAccessibilityService.instance?.lockNow() == true
+                    DiagLog.add("schedule", "locked the phone again: $locked")
+                }
             }.start()
             Hud.hide()
             state = State.IDLE
@@ -1675,6 +1687,8 @@ class JarvisService : Service() {
     private fun update(message: String) {
         val text = if (locked) "Unlock to view Jarvis" else message
         status = text
+        // The pop-up stays for as long as anything is happening or the conversation is open.
+        island { it.pinned = state != State.IDLE || sessionActive() }
         if (state == State.WORKING && !text.startsWith("Working on:")) island { it.status(text) }
         phase = when (state) {
             State.IDLE -> Phase.IDLE

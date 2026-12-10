@@ -24,6 +24,14 @@ class WorkoutLog(context: Context) {
         prefs.edit().putString("entries", arr.toString()).apply()
     }
 
+    /** Removes one logged entry (matched by its date, exercise and weight). */
+    fun remove(entry: Entry) {
+        val keep = all().filterNot { it.date == entry.date && it.exercise == entry.exercise && it.kg == entry.kg }
+        val arr = JSONArray()
+        keep.forEach { arr.put(JSONObject().put("d", it.date).put("e", it.exercise).put("kg", it.kg).apply { it.reps?.let { r -> put("r", r) } }) }
+        prefs.edit().putString("entries", arr.toString()).apply()
+    }
+
     fun exercises(): List<String> = all().map { it.exercise }.distinct()
 
     private fun fmt(kg: Double) = if (kg % 1.0 == 0.0) kg.toInt().toString() else kg.toString()

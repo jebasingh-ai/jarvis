@@ -65,12 +65,24 @@ object PhoneControl {
             if (exits.isNotEmpty()) {
                 sb.append("How Jarvis last stopped (newest first):\n")
                 val fmt = java.text.SimpleDateFormat("MM-dd HH:mm:ss", java.util.Locale.US)
-                exits.forEach { e -> sb.append("  ${fmt.format(java.util.Date(e.timestamp))} ${reasonName(e.reason)} ${e.description.orEmpty().take(80)}\n") }
+                exits.forEach { e ->
+                    sb.append("  ${fmt.format(java.util.Date(e.timestamp))} ${reasonName(e.reason)} ${e.description.orEmpty().take(80)}\n")
+                    if (e.reason == android.app.ApplicationExitInfo.REASON_CRASH_NATIVE) nativeHint(e)?.let { sb.append("    native: ").append(it).append('\n') }
+                }
             }
         }
         com.jarvis.assistant.CrashReporter.pending(context)?.let { sb.append("\nLast crash:\n").append(it.take(2500)).append('\n') }
         return sb.toString()
     }
+
+    /** The readable parts of a native crash report (library names, functions, the abort message): enough to tell which library crashed. */
+    private fun nativeHint(e: android.app.ApplicationExitInfo): String? = runCatching {
+        val bytes = e.traceInputStream?.use { it.readBytes() } ?: return null
+        val runs = Regex("[ -~]{8,}").findAll(String(bytes, Charsets.ISO_8859_1)).map { it.value.trim() }
+            .filter { it.contains(".so") || it.contains("::") || it.contains("Java_") || it.contains("abort", true) || it.contains("SIGSEGV") || it.contains("sherpa", true) || it.contains("llama", true) || it.contains("onnx", true) }
+            .distinct().take(10).toList()
+        if (runs.isEmpty()) null else runs.joinToString(" ; ").take(900)
+    }.getOrNull()
 
     private fun reasonName(r: Int) = when (r) {
         android.app.ApplicationExitInfo.REASON_CRASH -> "CRASH"

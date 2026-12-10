@@ -75,6 +75,7 @@ This is a personal fork of [judejulius/jarvis](https://github.com/judejulius/jar
 - **Works without internet or any model:** sums, percentages and unit conversions ("what is 15 percent of 2400", "convert 5 km to miles"), "brief me" (time, battery, what is coming up, last workout), "what can you do", reminders, scheduled tasks, switches, calls, unlock, workout log.
 - **Remembers what you tell it:** plain statements such as "my mother's birthday is on March 3" or "I work at ..." are remembered without saying "remember".
 - **Smart home:** your own voice commands (same screen): a phrase plus a web address (Home Assistant, IFTTT or any webhook), for example "turn on the fan". A device on your home network works without internet.
+- **Type it in:** a Memory and workout log screen for notes Jarvis should always remember and gym lifts, typed the way you would say them.
 - **Backup and restore** (Settings): one password-protected file with everything Jarvis knows, for a new phone.
 
 **Look and behaviour**

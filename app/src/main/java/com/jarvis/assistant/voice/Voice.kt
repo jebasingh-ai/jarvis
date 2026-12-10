@@ -103,6 +103,19 @@ class Speaker(context: Context, private val offlineOnly: Boolean = false) {
     /** Load the voice now so the next reply starts without delay. */
     fun warmUp() { if (usingKokoro) Kokoro.warmUp(app) }
 
+    /**
+     * Speaks [text] so the person on the other end of a phone call can hear it: Android's own voice, on the call's audio stream at full
+     * volume (the normal voices play on the media stream, which is silenced during a call).
+     */
+    fun speakInCall(text: String, onDone: () -> Unit) {
+        system.language = null
+        system.onCallStream = true
+        usedSystem = true
+        speakingWithSystem = true
+        measurable = false
+        system.speak(text) { system.onCallStream = false; onDone() }
+    }
+
     fun stop() {
         Kokoro.stop() // stops the shared speaker output, whichever voice is using it
         if (usedCloud) cloud.stop()
