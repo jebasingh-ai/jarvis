@@ -52,6 +52,12 @@ sealed interface FastCommand {
     /** One of the person's own phrases ("turn on the fan"): opens its web address (a smart-home webhook). */
     data class Custom(val phrase: String, val url: String) : FastCommand
 
+    /** "Call Jio care and tell happy birthday": calls now, and when it is answered says [message] aloud, then hangs up. */
+    data class CallWithMessage(val name: String, val message: String) : FastCommand
+
+    /** "Who am I?" / "what do you know about me": answered from the About you notes and remembered facts. */
+    data object AboutMe : FastCommand
+
     /** A sum, percentage or unit conversion, answered without internet or a model. */
     data class Calc(val text: String) : FastCommand
 

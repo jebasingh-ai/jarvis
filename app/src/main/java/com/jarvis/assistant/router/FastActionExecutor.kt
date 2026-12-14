@@ -166,13 +166,18 @@ class FastActionExecutor(
                 else -> Result(true, false, "The device answered with an error ($code).")
             }
         }
+        is FastCommand.CallWithMessage -> {
+            val speak = callSpeaker ?: return Result(true, false, "I can't speak into a call right now.")
+            callAndSpeak(cmd.name, cmd.message, speak, canAct)
+        }
+        FastCommand.AboutMe -> Result(true, true, aboutMe())
         is FastCommand.Calc -> Result(true, true, QuickMath.answer(cmd.text) ?: "I couldn't work that out.")
         FastCommand.Help -> Result(true, true, HELP_TEXT)
         FastCommand.Briefing -> Result(true, true, briefing())
         is FastCommand.LogWorkout -> {
             val log = com.jarvis.assistant.memory.WorkoutLog(app)
             val entries = com.jarvis.assistant.memory.WorkoutLog.parse(cmd.text)
-            if (entries.isEmpty()) Result(true, false, "I didn't catch the exercise and weight. Say, for example: today I did bench press 40 kilos.")
+            if (entries.isEmpty()) Result(false, false, "") // not understood here: the assistant (which can use the workout tools) takes it from here
             else {
                 log.add(entries)
                 // A reminder for next week with the weights to beat, replacing the previous gym reminder.
@@ -524,6 +529,17 @@ class FastActionExecutor(
         return placeCall(contact, number)
     }
 
+    /** What Jarvis knows about the person, from the About you notes and remembered facts. Needs no internet. */
+    private fun aboutMe(): String {
+        val notes = settings.personalNotes.trim()
+        val facts = runCatching { com.jarvis.assistant.memory.MemoryStore.get(app).all().filter { it.kind == com.jarvis.assistant.memory.MemoryStore.Kind.FACT }.map { it.title } }.getOrDefault(emptyList())
+        if (notes.isBlank() && facts.isEmpty()) return "I don't know much about you yet. Tell me, for example: my name is Ravi, or add notes under About you in Settings."
+        val sb = StringBuilder("Here is what I know about you. ")
+        if (notes.isNotBlank()) sb.append(notes.replace('\n', ' ').trim().trimEnd('.')).append(". ")
+        facts.take(12).forEach { sb.append(it.trim().trimEnd('.')).append(". ") }
+        return sb.toString().trim()
+    }
+
     /** Everything Jarvis can tell you about your day without the internet. */
     private fun briefing(): String {
         val now = System.currentTimeMillis()
@@ -547,6 +563,9 @@ class FastActionExecutor(
         sb.append("Ask me for the news or the weather any time.")
         return sb.toString()
     }
+
+    /** Says a line into a phone call (set by the service, which owns the voice). */
+    @Volatile var callSpeaker: ((String) -> Unit)? = null
 
     private fun whenWords(at: Long) = "on " + SimpleDateFormat("EEEE d MMMM 'at' h:mm a", Locale.getDefault()).format(Date(at))
     private fun approx(exact: Boolean) = if (exact) "" else " Android allows only approximate timing here; allow alarms and reminders for Jarvis in Settings for exact timing."
@@ -575,7 +594,7 @@ class FastActionExecutor(
     @SuppressLint("MissingPermission")
     fun callAndSpeak(name: String, message: String, speak: (String) -> Unit, canAct: () -> Boolean): Result {
         val match = ContactMatcher.find(name, resolver.contacts())
-        val contact = match.matches.firstOrNull() ?: return Result(true, false, "I couldn't find $name in your contacts, so the scheduled call didn't happen.")
+        val contact = match.matches.firstOrNull() ?: return Result(true, false, "I couldn't find $name in your contacts, so I didn't call.")
         if (match.ambiguous) return Result(true, false, "$name matches several contacts, so I didn't call anyone.")
         val number = ContactMatcher.bestNumber(contact) ?: return Result(true, false, "${contact.name} has no phone number saved.")
         if (!canAct()) return Result(true, false, "Task stopped.")

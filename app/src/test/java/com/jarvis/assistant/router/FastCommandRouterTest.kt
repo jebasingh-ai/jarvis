@@ -290,4 +290,15 @@ class FastCommandRouterTest {
         assertEquals(FastCommand.Briefing, p("brief me"))
         assertEquals(FastCommand.Briefing, p("daily briefing"))
     }
+
+    @Test fun callWithAMessageRightNow() {
+        val a = p("call jio care and tell happy birthday god bless you") as FastCommand.CallWithMessage
+        assertEquals("jio care", a.name); assertEquals("happy birthday god bless you", a.message)
+        val b = p("call mom and say i will come home for lunch") as FastCommand.CallWithMessage
+        assertEquals("mom", b.name); assertEquals("i will come home for lunch", b.message)
+        assertEquals(FastCommand.CallContact("jio care"), p("call jio care"))
+        assertTrue(p("call mom at 5 pm and say hello") is FastCommand.ScheduleCall)
+        assertEquals(FastCommand.AboutMe, p("who am i"))
+        assertEquals(FastCommand.AboutMe, p("what do you know about me"))
+    }
 }

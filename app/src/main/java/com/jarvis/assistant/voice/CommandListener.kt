@@ -32,10 +32,15 @@ class CommandListener(private val context: Context) {
     /**
      * Same, and also reports the words as they are being said ([onPartial], the live caption) and how loud the voice is ([onLevel], 0 to 1).
      */
+    /** Use Google's recogniser that runs on the phone itself (no internet), when the phone has it. */
+    @Volatile var onDevice = false
+
     fun listen(language: String?, hints: List<String>, onPartial: ((String) -> Unit)?, onLevel: ((Float) -> Unit)?, onResult: (String?) -> Unit) {
         cancel()
-        if (!SpeechRecognizer.isRecognitionAvailable(context)) { onResult(null); return }
-        val r = SpeechRecognizer.createSpeechRecognizer(context)
+        val useOnDevice = onDevice && android.os.Build.VERSION.SDK_INT >= 33 && !onDeviceFailed &&
+            runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(context) }.getOrDefault(false)
+        if (!useOnDevice && !SpeechRecognizer.isRecognitionAvailable(context)) { onResult(null); return }
+        val r = if (useOnDevice) SpeechRecognizer.createOnDeviceSpeechRecognizer(context) else SpeechRecognizer.createSpeechRecognizer(context)
         recognizer = r
         var delivered = false
         fun deliver(text: String?) {
@@ -55,7 +60,14 @@ class CommandListener(private val context: Context) {
                     },
                 )
             }
-            override fun onError(error: Int) = deliver(null)
+            override fun onError(error: Int) {
+                // The offline speech pack for this language isn't on the phone: stop trying the on-device recogniser.
+                if (useOnDevice && (error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED || error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE)) {
+                    onDeviceFailed = true
+                    com.jarvis.assistant.util.DiagLog.add("speech", "Google's offline speech pack is missing for this language (error $error)")
+                }
+                deliver(null)
+            }
             override fun onReadyForSpeech(params: Bundle?) = Unit
             override fun onBeginningOfSpeech() = Unit
             override fun onRmsChanged(rmsdB: Float) { onLevel?.invoke(((rmsdB + 2f) / 12f).coerceIn(0f, 1f)) }
@@ -86,5 +98,10 @@ class CommandListener(private val context: Context) {
     fun cancel() {
         recognizer?.destroy()
         recognizer = null
+    }
+
+    companion object {
+        /** Set when the on-device recogniser said its language pack is missing, so it is not tried again. */
+        @Volatile var onDeviceFailed = false
     }
 }

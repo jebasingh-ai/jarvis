@@ -117,6 +117,19 @@ object FastCommandRouter {
         return FastCommand.ScheduleTask(text, found.atMillis, repeats(t))
     }
 
+    private val ABOUT_ME = Regex("""^(?:jarvis )?(?:who am i|what is my name|what s my name|whats my name|tell me about me|tell me about myself|what do you know about me|what do you know about myself|do you know me|what do you remember about me|who is this)(?: please)?$""")
+    private val CALL_AND_SAY = Regex("""^(?:please )?(?:call|phone|ring) (.+?) (?:and (?:then )?|then )?(?:tell|say|speak|inform|ask|saying|wish)(?: (?:him|her|them|to him|to her|to them|them that|him that|her that))?(?: that)? (.+)$""")
+
+    /** "call jio care and tell happy birthday": a call right now, with a message to say when it is answered (a delayed one is handled by scheduleCall). */
+    private fun callAndSay(t: String): FastCommand? {
+        val m = CALL_AND_SAY.find(t) ?: return null
+        if (WhenParser.find(t) != null) return null
+        val name = m.groupValues[1].trim()
+        val message = m.groupValues[2].trim()
+        if (name.isBlank() || message.isBlank() || name.split(' ').size > 5) return null
+        return FastCommand.CallWithMessage(name, message)
+    }
+
     private val SCHEDULE_CALL = Regex("""^(?:please )?(?:call|phone|ring) (.+)$""")
     private val MESSAGE_MARK = Regex("""\b(?:and |then )?(?:say|tell|speak|inform|ask|saying|that)\b""")
 
@@ -171,12 +184,14 @@ object FastCommandRouter {
         if (t.isEmpty()) return null
         customPhrases[t]?.let { return FastCommand.Custom(t, it) }
         scheduleCall(t)?.let { return it }
+        callAndSay(t)?.let { return it }
         remind(t)?.let { return it }
         scheduleTask(t)?.let { return it }
         if (LIST_SCHEDULED.matches(t)) return FastCommand.ListScheduled
         workout(t, raw)?.let { return it }
         if (QuickMath.answer(raw) != null) return FastCommand.Calc(raw)
         if (HELP.matches(t)) return FastCommand.Help
+        if (ABOUT_ME.matches(t)) return FastCommand.AboutMe
         if (BRIEFING.matches(t)) return FastCommand.Briefing
         GuideTopic.parse(t)?.let { return it }
         val words = t.split(' ')

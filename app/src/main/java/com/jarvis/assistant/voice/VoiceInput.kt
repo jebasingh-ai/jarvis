@@ -318,6 +318,24 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
         return out
     }
 
+    /** While a task is running: saying "stop" or "wait" (heard by the transcription check) calls [onStopWord]. */
+    @Volatile var interruptListening = false
+    var onStopWord: (() -> Unit)? = null
+
+    /** Google's on-device recogniser, used to confirm "Hey Jarvis" in short bursts of speech, also without internet. */
+    var googleWake: GoogleWakeCheck? = null
+    @Volatile var googleWakeEnabled = false
+    @Volatile private var googleWakePending = false
+    @Volatile private var googleWakeAudio: FloatArray? = null
+
+    val googleWakeAvailable: Boolean get() = googleWake?.available == true
+
+    /** Sends [audio] to Google's on-device recogniser. [onText] gets the transcript or null. */
+    fun googleTranscribe(audio: FloatArray, onText: (String?) -> Unit) {
+        val g = googleWake
+        if (g == null) onText(null) else g.transcribe(audio, onText)
+    }
+
     /** True once the person has recorded their own wake word ("Teach Jarvis my voice"). */
     val hasTemplates: Boolean get() = templates.isReady
 
@@ -555,7 +573,8 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
 
                 // Fallback: transcribe speech and look for "Jarvis" in the first few words.
                 val asr = recognizer
-                if (asr != null && asrWakeFallback && wakeEnabled && customWakePhrase.isEmpty() &&
+                val watchStop = interruptListening
+                if (asr != null && (watchStop || (asrWakeFallback && wakeEnabled && customWakePhrase.isEmpty())) &&
                     speakingWords == null && !capturing) {
                     if (level > maxOf(MIN_SPEECH_LEVEL, noiseFloor * gain * 3)) asrHang = ASR_WAKE_HANG_READS
                     if (asrHang > 0) {
@@ -567,7 +586,12 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
                         asrReads++
                         while (asr.isReady(stream)) asr.decode(stream)
                         val heard = asr.getResult(stream).text
-                        if (heardWakeWord(heard, learnedPhrases)) {
+                        if (watchStop && isStopCommand(heard)) {
+                            // "stop" / "wait" said while a task is running
+                            com.jarvis.assistant.util.DiagLog.add("heard", "stop word during a task: \"$heard\"")
+                            stream.release(); wakeAsr = null; asrHang = 0
+                            main.post { onStopWord?.invoke() }
+                        } else if (heardWakeWord(heard, learnedPhrases)) {
                             Log.i(TAG, "wake word heard by transcription: \"$heard\"")
                             stream.release(); wakeAsr = null; asrHang = 0
                             wakeStream?.release(); wakeStream = null // restart the keyword spotter on fresh audio
@@ -592,13 +616,22 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
                 }
 
                 // The person's own wake word: compare each short burst of speech with the recordings they made.
-                if (templates.isReady && wakeEnabled && speakingWords == null && !capturing && enrollCapture == null) {
+                val googleOn = googleWakeEnabled && googleWake?.available == true
+                if ((templates.isReady || googleOn) && wakeEnabled && speakingWords == null && !capturing && enrollCapture == null) {
                     val u = detectUtterance.feed(samples, speechNow)
-                    val whole = u.ended?.let { templates.distance(it) } ?: 99.0
-                    val start = u.prefix?.let { templates.distance(it) } ?: 99.0
+                    val whole = if (templates.isReady) u.ended?.let { templates.distance(it) } ?: 99.0 else 99.0
+                    val start = if (templates.isReady) u.prefix?.let { templates.distance(it) } ?: 99.0 else 99.0
                     val best = minOf(whole, if (start < 99.0) start * templates.threshold / templates.prefixThreshold else 99.0)
                     if (best < 99.0 && best < templates.threshold * 1.6) com.jarvis.assistant.util.DiagLog.add("voice", "wake-word match distance %.2f (needs %.2f)".format(best, templates.threshold))
-                    if (best < templates.threshold) {
+                    // Not close enough to the recordings: let Google's offline recogniser say what was heard, and wake if it was the name.
+                    if (googleOn && u.ended != null && !(templates.isReady && best < templates.threshold)) {
+                        val audio = u.ended
+                        googleWake?.transcribe(audio) { text ->
+                            if (text != null) com.jarvis.assistant.util.DiagLog.add("google-wake", "heard \"$text\"")
+                            if (text != null && text.split(" | ").any { heardWakeWord(it, learnedPhrases) }) { googleWakeAudio = audio; googleWakePending = true }
+                        }
+                    }
+                    if (best < templates.threshold && templates.isReady) {
                         synchronized(lock) {
                             afterWake.clear()
                             capturedPhrase = ""
@@ -611,7 +644,24 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
                         detectUtterance.reset()
                         main.post { onWake() }
                     }
-                } else if (!templates.isReady || capturing) detectUtterance.reset()
+                } else if ((!templates.isReady && !googleOn) || capturing) detectUtterance.reset()
+
+                // Google's offline recogniser confirmed the wake word (see above).
+                if (googleWakePending && !capturing && wakeEnabled) {
+                    googleWakePending = false
+                    synchronized(lock) {
+                        afterWake.clear()
+                        capturedPhrase = ""
+                        afterWake.addAll(recent)
+                        capturing = recognizer != null
+                    }
+                    if (templates.isReady) pendingLearn = googleWakeAudio
+                    recent.clear()
+                    speechSinceWake = false
+                    wakeStream?.release(); wakeStream = null
+                    detectUtterance.reset()
+                    main.post { onWake() }
+                }
             }
         } catch (e: Throwable) {
             Log.e(TAG, "microphone loop failed", e)

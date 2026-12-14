@@ -362,4 +362,8 @@
     <string name="notes_workout_sentence">For example: bench press 40 kg and deadlift 100 kg</string>
     <string name="notes_workout_add">Add to workout log</string>
     <string name="notes_workout_unclear">I could not find an exercise and weight. Try: bench press 40 kg</string>
+
+    <string name="gwake_hint">Jarvis can also ask Google\'s speech recognition on the phone (no internet needed) to confirm "Hey Jarvis". It understands accents better. Press the test, say "Hey Jarvis" once, and it switches itself on if it works on this phone.</string>
+    <string name="gwake_test">Test Google wake word hearing</string>
+    <string name="gwake_switch">Use Google offline speech to hear my wake word</string>
 </resources>

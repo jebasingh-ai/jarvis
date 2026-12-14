@@ -374,17 +374,48 @@ class JarvisAccessibilityService : AccessibilityService() {
         return "Typed text."
     }
 
+    /**
+     * Scrolls in a direction. Uses the direction-specific scroll actions, so "scroll down" is only ever done by something that can scroll
+     * down. (The old way, "forward", also moved horizontal tab pagers, which switched the tab instead of scrolling the page.)
+     */
     fun scroll(id: Int?, direction: String): String {
-        if (id != null) {
-            var target: AccessibilityNodeInfo? = element(id)
-            while (target != null && !target.isScrollable) target = target.parent
-            val action = if (direction == "down" || direction == "right") AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
-            else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
-            if (target != null && target.performAction(action)) return "Scrolled $direction."
+        val dir = direction.lowercase()
+        val wanted = when (dir) {
+            "down" -> AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN
+            "up" -> AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP
+            "left" -> AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_LEFT
+            "right" -> AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_RIGHT
+            else -> null
         }
-        val scrollable = readScreen().elements.values.firstOrNull { it.isScrollable }
-        val action = if (direction in setOf("down", "right")) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
-        return if (scrollable?.performAction(action) == true) "Scrolled $direction." else "Scroll unavailable."
+        fun canDo(n: AccessibilityNodeInfo) = wanted != null && n.isScrollable && n.actionList.contains(wanted)
+        // 1. The control that was named, or the scrollable around it, if it can move that way.
+        if (wanted != null && id != null) {
+            var target: AccessibilityNodeInfo? = element(id)
+            while (target != null && !canDo(target)) target = target.parent
+            if (target != null && target.performAction(wanted.id)) return "Scrolled $direction."
+        }
+        // 2. Otherwise the biggest thing on screen that can scroll that way (the page, not a small strip or a tab pager).
+        if (wanted != null) {
+            val biggest = readScreen().elements.values.filter { canDo(it) }.maxByOrNull { n ->
+                val r = Rect().also { n.getBoundsInScreen(it) }
+                r.width().toLong() * r.height()
+            }
+            if (biggest != null && biggest.performAction(wanted.id)) return "Scrolled $direction."
+        }
+        // 3. Nothing offers that action: swipe across the middle of the screen, like a finger would.
+        val m = resources.displayMetrics
+        val cx = m.widthPixels / 2
+        val cy = m.heightPixels / 2
+        val dy = (m.heightPixels * 0.25).toInt()
+        val dx = (m.widthPixels * 0.3).toInt()
+        val swiped = when (dir) {
+            "down" -> swipe(cx, cy + dy, cx, cy - dy)
+            "up" -> swipe(cx, cy - dy, cx, cy + dy)
+            "left" -> swipe(cx - dx, cy, cx + dx, cy)
+            "right" -> swipe(cx + dx, cy, cx - dx, cy)
+            else -> "failed"
+        }
+        return if (swiped.contains("failed", ignoreCase = true) || swiped.contains("off the screen")) "Scroll unavailable." else "Scrolled $direction."
     }
 
     fun pressKey(key: String): String {

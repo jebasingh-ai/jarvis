@@ -7,6 +7,7 @@ import android.os.Looper
 import android.util.TypedValue
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.Switch
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -117,6 +118,39 @@ object VoiceCard {
         box.addView(Button(context).apply {
             text = context.getString(R.string.gemini_test)
             setOnClickListener { JarvisService.start(context, JarvisService.ACTION_TEST_GEMINI) }
+        })
+
+        // Google's offline recogniser as a second pair of ears for the wake word. Switched on by the test, so it is only used where it works.
+        box.addView(label(context.getString(R.string.gwake_hint), 12f, dim, 14))
+        box.addView(Button(context).apply {
+            text = context.getString(R.string.gwake_test)
+            setOnClickListener {
+                if (!settings.switchedOn) { Toast.makeText(context, R.string.voice_turn_on, Toast.LENGTH_LONG).show(); return@setOnClickListener }
+                JarvisService.enrollStatus = context.getString(R.string.voice_starting)
+                JarvisService.enrollFinished = false
+                JarvisService.start(context, JarvisService.ACTION_TEST_GOOGLE_WAKE)
+                val message = TextView(context).apply {
+                    setPadding(dp(context, 24), dp(context, 20), dp(context, 24), dp(context, 8))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+                    setTextColor(Color.WHITE)
+                }
+                val dialog = AlertDialog.Builder(context).setTitle(R.string.gwake_test).setView(message).setNegativeButton(android.R.string.ok, null).setCancelable(false).create()
+                dialog.show()
+                val main = Handler(Looper.getMainLooper())
+                val poll = object : Runnable {
+                    override fun run() {
+                        message.text = JarvisService.enrollStatus
+                        if (!JarvisService.enrollFinished) main.postDelayed(this, 300)
+                    }
+                }
+                main.postDelayed(poll, 400)
+            }
+        })
+        box.addView(Switch(context).apply {
+            text = context.getString(R.string.gwake_switch)
+            setTextColor(context.getColor(R.color.text))
+            isChecked = settings.googleWake
+            setOnCheckedChangeListener { _, checked -> settings.googleWake = checked }
         })
 
         box.addView(label(context.getString(R.string.diag_hint), 12f, dim, 16))

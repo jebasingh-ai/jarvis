@@ -290,6 +290,11 @@ class Settings(context: Context) {
         get() = prefs.getString("gemini_method", "app").let { if (it == "intent" || it == "key") it else "app" } ?: "app"
         set(v) = prefs.edit().putString("gemini_method", v).apply()
 
+    /** Use Google's on-device speech recogniser to confirm the wake word (works offline). Switched on by the test in Settings once it is known to work. */
+    var googleWake: Boolean
+        get() = prefs.getBoolean("google_wake", false)
+        set(v) = prefs.edit().putBoolean("google_wake", v).apply()
+
     /** Ask before placing calls or sending messages. */
     var confirmSensitive: Boolean
         get() = prefs.getBoolean("confirm_sensitive", true)

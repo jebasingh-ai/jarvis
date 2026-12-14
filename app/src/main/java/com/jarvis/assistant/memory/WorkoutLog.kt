@@ -80,7 +80,7 @@ class WorkoutLog(context: Context) {
         // "bench press 40 kg", "bench press with 40 kg", "bench press at forty kilos"
         private val FORWARD = Regex("""([a-z][a-z \-]{2,30}?)\s+(?:with |at |of |for |using |is |was |did |put |lifted )*(\d+(?:\.\d+)?)\s*($UNIT)\b(?:\s*(?:for|x)?\s*(\d+)\s*reps?)?""")
         // "40 kg on bench press", "40 kilos for deadlift"
-        private val BACKWARD = Regex("""(\d+(?:\.\d+)?)\s*($UNIT)\s+(?:on|for|in|of|at|with|during)\s+(?:the\s+)?([a-z][a-z \-]{2,30}?)(?=\s+(?:and|then|also|for|with|reps?|sets?)\b|[,.;]|$)""")
+        private val BACKWARD = Regex("""(\d+(?:\.\d+)?)\s*($UNIT)\s+(?:(?:on|for|in|of|at|with|during)\s+)?(?:the\s+|a\s+|an\s+)?([a-z][a-z \-]{2,30}?)(?=\s+(?:and|then|also|for|with|reps?|sets?|today|yesterday)\b|[,.;]|$)""")
         private val KNOWN = listOf("incline bench press", "bench press", "deadlift", "squat", "overhead press", "shoulder press", "military press", "barbell row", "lat pulldown",
             "pull up", "bicep curl", "tricep extension", "tricep pushdown", "leg press", "leg curl", "leg extension", "calf raise", "chest fly", "dumbbell press", "hip thrust",
             "chest press", "lunge", "dip", "push up", "curl", "row", "snatch", "clean and jerk")
@@ -125,6 +125,52 @@ class WorkoutLog(context: Context) {
 
         /** "today I did bench press 40 kg and deadlift 100 kg" -> two entries. Empty if the sentence has no weights. */
         fun parse(text: String, now: Long = System.currentTimeMillis()): List<Entry> {
+            val (when0, withoutDate) = extractDate(text.lowercase(), now)
+            val stamp = when0 ?: now
+            return parseWeights(withoutDate, stamp)
+        }
+
+        private val MONTHS = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+        private val DAYS = listOf("sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday")
+
+        /** Finds a date in what was said ("30.11.2026", "30th November", "yesterday", "last Monday"): when it was, and the text without it. */
+        fun extractDate(text: String, now: Long): Pair<Long?, String> {
+            val cal = java.util.Calendar.getInstance().apply { timeInMillis = now; set(java.util.Calendar.HOUR_OF_DAY, 12); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0) }
+            fun fix(day: Int, month: Int, year: Int?): Long? {
+                if (day !in 1..31 || month !in 0..11) return null
+                val c = java.util.Calendar.getInstance().apply { timeInMillis = cal.timeInMillis; set(java.util.Calendar.DAY_OF_MONTH, 1); set(java.util.Calendar.MONTH, month); set(java.util.Calendar.DAY_OF_MONTH, day) }
+                if (year != null) c.set(java.util.Calendar.YEAR, if (year < 100) 2000 + year else year)
+                else if (c.timeInMillis > now + 7 * 86_400_000L) c.add(java.util.Calendar.YEAR, -1) // "30 November" said in January means last year
+                return c.timeInMillis
+            }
+            // 30.11.2026, 30/11/2026, 30-11-26 (day first)
+            Regex("""\b(?:on |dated )?(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})\b""").find(text)?.let { m ->
+                var d = m.groupValues[1].toInt(); var mo = m.groupValues[2].toInt()
+                if (mo > 12 && d <= 12) { val x = d; d = mo; mo = x }
+                fix(d, mo - 1, m.groupValues[3].toInt())?.let { return it to text.removeRange(m.range) }
+            }
+            val monthPattern = MONTHS.joinToString("|") { "$it[a-z]*" }
+            Regex("""\b(?:on |dated )?(\d{1,2})(?:st|nd|rd|th)?(?: of)? ($monthPattern)\b(?:,? (\d{4}))?""").find(text)?.let { m ->
+                val mo = MONTHS.indexOfFirst { m.groupValues[2].startsWith(it) }
+                fix(m.groupValues[1].toInt(), mo, m.groupValues[3].toIntOrNull())?.let { return it to text.removeRange(m.range) }
+            }
+            Regex("""\b(?:on )?($monthPattern) (\d{1,2})(?:st|nd|rd|th)?\b(?:,? (\d{4}))?""").find(text)?.let { m ->
+                val mo = MONTHS.indexOfFirst { m.groupValues[1].startsWith(it) }
+                fix(m.groupValues[2].toInt(), mo, m.groupValues[3].toIntOrNull())?.let { return it to text.removeRange(m.range) }
+            }
+            Regex("""\bday before yesterday\b""").find(text)?.let { m -> cal.add(java.util.Calendar.DAY_OF_YEAR, -2); return cal.timeInMillis to text.removeRange(m.range) }
+            Regex("""\byesterday\b""").find(text)?.let { m -> cal.add(java.util.Calendar.DAY_OF_YEAR, -1); return cal.timeInMillis to text.removeRange(m.range) }
+            Regex("""\b(?:last|on|this past) (${DAYS.joinToString("|")})\b""").find(text)?.let { m ->
+                val target = DAYS.indexOf(m.groupValues[1]) + 1
+                var back = (cal.get(java.util.Calendar.DAY_OF_WEEK) - target + 7) % 7
+                if (back == 0) back = 7
+                cal.add(java.util.Calendar.DAY_OF_YEAR, -back)
+                return cal.timeInMillis to text.removeRange(m.range)
+            }
+            return null to text
+        }
+
+        private fun parseWeights(text: String, now: Long): List<Entry> {
             val t = numberWordsToDigits(text.lowercase().replace(Regex("[,;]| and "), " | ").replace('|', ' ').replace(Regex("\\s+"), " "))
             val found = ArrayList<Entry>()
             fun kg(value: String, unit: String): Double = value.toDouble().let { if (unit.startsWith("lb") || unit.startsWith("pound")) Math.round(it / 2.20462 * 2) / 2.0 else it }
@@ -142,7 +188,7 @@ class WorkoutLog(context: Context) {
                 used += m.range
             }
             for (m in BACKWARD.findAll(t)) {
-                if (used.any { it.first <= m.range.first && m.range.last <= it.last }) continue
+                if (used.any { it.first <= m.range.last && m.range.first <= it.last }) continue // overlaps one already read
                 val name = clean(m.groupValues[3]) ?: continue
                 if (found.any { it.exercise == name && it.kg == kg(m.groupValues[1], m.groupValues[2]) }) continue
                 found += Entry(now, name, kg(m.groupValues[1], m.groupValues[2]), null)

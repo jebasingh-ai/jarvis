@@ -55,4 +55,19 @@ class WorkoutLogTest {
         assertEquals("42.5", WorkoutLog.numberWordsToDigits("forty two point five"))
         assertEquals("bench press 40 kg", WorkoutLog.numberWordsToDigits("bench press forty kg"))
     }
+
+    @Test fun datesAndNumberFirstSentences() {
+        val now = java.util.Calendar.getInstance().apply { set(2026, java.util.Calendar.DECEMBER, 9, 18, 0, 0) }.timeInMillis
+        fun first(text: String) = WorkoutLog.parse(text, now).firstOrNull()
+        fun dayOf(ms: Long) = java.util.Calendar.getInstance().apply { timeInMillis = ms }.let { "${it.get(java.util.Calendar.DAY_OF_MONTH)}.${it.get(java.util.Calendar.MONTH) + 1}.${it.get(java.util.Calendar.YEAR)}" }
+        val a = first("i did a 40kg bench press on 30.11.2026")!!
+        assertEquals("bench press", a.exercise); assertEquals(40.0, a.kg, 0.0); assertEquals("30.11.2026", dayOf(a.date))
+        val b = first("i did a 40 kg bench press on 30th november")!!
+        assertEquals("bench press", b.exercise); assertEquals("30.11.2026", dayOf(b.date))
+        val c = first("bench press 40 kg yesterday")!!
+        assertEquals("8.12.2026", dayOf(c.date))
+        val d = first("on 15 november i lifted 100 kilos for deadlift")!!
+        assertEquals("deadlift", d.exercise); assertEquals("15.11.2026", dayOf(d.date))
+        assertEquals(listOf("bench press" to 40.0, "deadlift" to 100.0), WorkoutLog.parse("bench press 40 kg deadlift 100 kg", now).map { it.exercise to it.kg })
+    }
 }

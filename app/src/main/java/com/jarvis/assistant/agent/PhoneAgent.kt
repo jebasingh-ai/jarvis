@@ -201,6 +201,31 @@ class PhoneAgent(
                         if (it == "Tapped by you.") host.onIrreversible()
                     }
                 }
+                "log_workout" -> {
+                    val kg = a.optString("kg").replace(Regex("[^0-9.]"), "").toDoubleOrNull()
+                    val ex = a.optString("exercise").trim()
+                    if (kg == null || ex.isBlank()) "I need an exercise and a weight in kilograms."
+                    else {
+                        val stamp = a.optString("date").takeIf { it.isNotBlank() }?.let { com.jarvis.assistant.memory.WorkoutLog.extractDate(it.lowercase(), System.currentTimeMillis()).first } ?: System.currentTimeMillis()
+                        com.jarvis.assistant.memory.WorkoutLog(a11y.applicationContext).add(listOf(com.jarvis.assistant.memory.WorkoutLog.Entry(stamp, com.jarvis.assistant.memory.WorkoutLog.normalize(ex.lowercase()), kg, a.optString("reps").toIntOrNull())))
+                        "Logged $ex at $kg kg."
+                    }
+                }
+                "get_workouts" -> {
+                    val log = com.jarvis.assistant.memory.WorkoutLog(a11y.applicationContext)
+                    val ex = a.optString("exercise").lowercase().trim()
+                    if (ex.isBlank()) log.summary() else log.report(com.jarvis.assistant.memory.WorkoutLog.mentioned(ex, log.exercises()) ?: com.jarvis.assistant.memory.WorkoutLog.normalize(ex))
+                }
+                "remember" -> { com.jarvis.assistant.memory.MemoryStore.get(a11y.applicationContext).addFact(a.getString("text"), false); "Remembered." }
+                "schedule" -> {
+                    val found = com.jarvis.assistant.router.WhenParser.find(a.getString("when").lowercase())
+                    if (found == null) "I couldn't understand that time."
+                    else {
+                        val kind = if (a.optString("kind") == "task") "task" else "reminder"
+                        com.jarvis.assistant.routines.ScheduledCalls.add(a11y.applicationContext, kind, found.atMillis, a.getString("text"), kind, false)
+                        "Scheduled."
+                    }
+                }
                 "web_search" -> com.jarvis.assistant.ai.WebKnowledge.search(a.getString("query"))
                 "long_press" -> a11y.longPress(a.getInt("element_id"))
                 "tap_point" -> a11y.tapPoint(a.getInt("x"), a.getInt("y"))
@@ -326,6 +351,9 @@ SCREEN:
 
 LANGUAGE: Always speak and reply in English (short, plain sentences), whatever the request looks like.
 
+TOOLS FOR THE PERSON'S OWN THINGS: for gym lifts use log_workout (any wording, any date); to answer what they lifted before use get_workouts; to keep a fact about
+them use remember; for "remind me" or "do this later" use schedule. Understand loosely: the sentence may be messy or in a different order.
+
 NEVER REFUSE: Never say "I can't", "I'm unable", "I don't have the ability" or "I'm just an AI". You control this whole phone through the
 screen, so work out a way: open the right app, use its search, settings or menus, scroll, tap and type. If one route fails, try another
 (different app, the app drawer, the settings search, the browser). Only when something truly cannot be done (a missing app, no
@@ -384,6 +412,10 @@ COMPLETION:
                     required = listOf("text"),
                 )
             ))
+            add(ToolSpec("log_workout", "Save a gym lift to the person's workout log.", obj("exercise" to str("For example bench press."), "kg" to str("Weight in kilograms, a number."), "reps" to str("Optional number of reps."), "date" to str("Optional date said by the person, for example 30 November or yesterday."), required = listOf("exercise", "kg"))))
+            add(ToolSpec("get_workouts", "What the person lifted before for an exercise (or all), and when to add weight.", obj("exercise" to str("Optional exercise name."), required = emptyList())))
+            add(ToolSpec("remember", "Remember something the person told you about themselves or their life.", obj("text" to str("The fact, in one sentence."), required = listOf("text"))))
+            add(ToolSpec("schedule", "Schedule a reminder, or a task for Jarvis to do, at a time (it works without internet).", obj("text" to str("What to remind or do, for example call customer care."), "when" to str("When, in the person's words, for example tomorrow at 5 pm or in 30 minutes."), "kind" to str("reminder or task"), required = listOf("text", "when"))))
             add(ToolSpec("web_search", "Search the internet (web, news, Wikipedia, weather) for current information and read the top pages.", obj("query" to str("What to look up."), required = listOf("query"))))
             if (!onPhone) {
                 add(ToolSpec("long_press", "Press and hold an on-screen element.", obj("element_id" to int("Element id from the latest screen."), required = listOf("element_id"))))

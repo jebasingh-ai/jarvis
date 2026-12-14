@@ -155,7 +155,7 @@ class JarvisService : Service() {
     }
     private val acks = Persona.AckPicker()
     private var pendingAck: Runnable? = null
-    private val fastActions by lazy { FastActionExecutor(this, settings) { runCatching { memoryStore }.getOrNull() } }
+    private val fastActions by lazy { FastActionExecutor(this, settings) { runCatching { memoryStore }.getOrNull() }.also { it.callSpeaker = { text -> speakBlocking(text) } } }
     private val trace = LatencyTrace({ SystemClock.elapsedRealtime() }) { Log.i("JarvisLatency", it) }
 
     /** An app name that could not be opened, and when. If the user repeats the command with the right name soon after, the old phrase is learned. */
@@ -206,6 +206,9 @@ class JarvisService : Service() {
         runCatching { com.jarvis.assistant.routines.CustomCommands.load(this) }
         voice = VoiceInput(this) { onWakeWord() }
         voice.setLearnedWakePhrases(settings.learnedWakePhrases)
+        voice.onStopWord = { onBargeIn(stop = true) }
+        voice.googleWake = com.jarvis.assistant.voice.GoogleWakeCheck(this)
+        voice.googleWakeEnabled = settings.googleWake
         voice.customWakePhrase = settings.customWakePhrase
         voice.earlyAccept = { text -> FastCommandRouter.earlyAcceptDelayMs(text) }
         voice.onMicProblem = { problem, _ -> onMicProblem(problem) }
@@ -308,6 +311,7 @@ class JarvisService : Service() {
             }
             ACTION_LISTEN -> if (state == State.IDLE) onWakeWord()
             ACTION_TEST_GEMINI -> handOffToGemini()
+            ACTION_TEST_GOOGLE_WAKE -> testGoogleWake()
             ACTION_ENROLL -> enrollWakeWord(intent.getStringExtra(EXTRA_TASK)?.toIntOrNull() ?: 10)
             ACTION_RUN_SCHEDULED_CALL -> runScheduledCall(intent.getStringExtra(EXTRA_TASK)?.toLongOrNull())
             ACTION_ENROLL_CANCEL -> cancelEnrollment("Cancelled.")
@@ -734,6 +738,60 @@ class JarvisService : Service() {
         runTask(item.message)
     }
 
+    // ---- "Does Google's offline recogniser hear me say it?" ----
+
+    /**
+     * Asks the person to say "Hey Jarvis" once and shows what Google's on-device recogniser heard. If it works on this phone, using it to
+     * confirm the wake word is switched on (it works without internet and understands accents better than Jarvis's own recogniser).
+     */
+    private fun testGoogleWake() {
+        if (destroyed || enrolling) return
+        enrollFinished = false
+        if (!voice.googleWakeAvailable) {
+            enrollStatus = "Google's offline speech recognition isn't available on this phone. Install Google's offline English speech pack (Settings, System, Languages, Speech), or this phone is older than Android 13."
+            enrollFinished = true
+            return
+        }
+        if (!voice.hasWakeWord) { enrollStatus = "Download the wake word model first."; enrollFinished = true; return }
+        enrolling = true
+        voice.wakeEnabled = false
+        voice.googleWake?.resetFailures()
+        enrollStatus = "Say “Hey Jarvis” after the tone."
+        Chime.play(this)
+        val token = ++enrollToken
+        main.postDelayed({
+            if (!enrolling || token != enrollToken) return@postDelayed
+            voice.start()
+            voice.captureUtterance { audio ->
+                enrollStatus = "Asking Google…"
+                voice.googleTranscribe(audio) { text ->
+                    val heard = text?.substringBefore(" | ").orEmpty()
+                    val ok = text != null && text.split(" | ").any { VoiceInput.heardWakeWord(it, voice.learnedPhrases) }
+                    enrollStatus = when {
+                        text == null -> "Google's recogniser gave no answer, so it isn't used. (The log has the reason.)"
+                        ok -> "It works: Google heard “$heard”. Jarvis will now use it to hear its name, also without internet."
+                        else -> "Google heard “$heard”. That is not the name, so try the test again. It is on only if the test succeeds."
+                    }
+                    settings.googleWake = ok
+                    voice.googleWakeEnabled = ok
+                    DiagLog.add("google-wake", "test: heard \"$text\" -> ${if (ok) "on" else "off"}")
+                    enrolling = false
+                    enrollFinished = true
+                    voice.cancelCapture()
+                    voice.wakeEnabled = settings.wakeWordEnabled
+                }
+            }
+            main.postDelayed({
+                if (enrolling && token == enrollToken && !enrollFinished) {
+                    voice.cancelCapture()
+                    enrollStatus = "I didn't hear you. Try again."
+                    enrolling = false; enrollFinished = true
+                    voice.wakeEnabled = settings.wakeWordEnabled
+                }
+            }, 12_000)
+        }, Chime.DURATION_MS + 150)
+    }
+
     // ---- "Teach Jarvis my voice" ----
 
     private val enrolled = ArrayList<String>()
@@ -887,16 +945,26 @@ class JarvisService : Service() {
      * Whether Google's recogniser should hear the command now. Never while the phone is locked or in offline mode (nothing leaves the phone
      * then) and only if it exists on this phone and the internet works. Tamil always needs it, since the offline recogniser is English only.
      */
-    private fun wantsGoogle(): Boolean =
-        !locked && settings.aiMode != AiMode.OFFLINE &&
-            (settings.speechEngine == "google" || settings.speechLanguage == "ta") &&
-            SpeechRecognizer.isRecognitionAvailable(this) && Connectivity.isOnline(this)
+    private fun wantsGoogle(): Boolean {
+        if (locked || !(settings.speechEngine == "google" || settings.speechLanguage == "ta")) return false
+        val cloudOk = settings.aiMode != AiMode.OFFLINE && Connectivity.isOnline(this) && SpeechRecognizer.isRecognitionAvailable(this)
+        return cloudOk || googleOnDevice()
+    }
+
+    /** Google's own recogniser that runs on the phone (no internet): Android 13+ with Google's offline speech pack. */
+    private fun googleOnDevice(): Boolean =
+        Build.VERSION.SDK_INT >= 33 && !CommandListener.onDeviceFailed && runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(this) }.getOrDefault(false)
+
+    /** True when the command should be heard by the on-phone Google recogniser: no internet, or the person chose offline-only. */
+    private fun googleOnPhone(): Boolean = googleOnDevice() && (settings.aiMode == AiMode.OFFLINE || !Connectivity.isOnline(this))
 
     /** English (India) unless the person chose Tamil. Never changes by itself. */
     private fun googleLanguage(): String = if (settings.speechLanguage == "ta") "ta-IN" else "en-IN"
 
-    private fun listenWithGoogle(language: String, hints: List<String>, onResult: (String?) -> Unit) =
+    private fun listenWithGoogle(language: String, hints: List<String>, onResult: (String?) -> Unit) {
+        google.onDevice = googleOnPhone()
         google.listen(language, hints, { liveCaption = it }, { liveLevel = it }, onResult)
+    }
 
     private fun onHeard(text: String?, followUp: Boolean = false, interrupted: Boolean = false) {
         if (state != State.LISTENING_COMMAND) return
@@ -1146,7 +1214,7 @@ class JarvisService : Service() {
 
     private fun typeOf(c: FastCommand) = when (c) {
         is FastCommand.Volume, is FastCommand.Flashlight, is FastCommand.Media, is FastCommand.Ask,
-        is FastCommand.SetMode, is FastCommand.SetLanguage, is FastCommand.SetAlarm, is FastCommand.SetTimer, is FastCommand.ScheduleCall, is FastCommand.ScheduleTask, is FastCommand.Remind, FastCommand.ListScheduled, is FastCommand.LogWorkout, is FastCommand.WorkoutQuery, is FastCommand.Calc, FastCommand.Help, FastCommand.Briefing, is FastCommand.Custom,
+        is FastCommand.SetMode, is FastCommand.SetLanguage, is FastCommand.SetAlarm, is FastCommand.SetTimer, is FastCommand.ScheduleCall, is FastCommand.ScheduleTask, is FastCommand.Remind, FastCommand.ListScheduled, is FastCommand.LogWorkout, is FastCommand.WorkoutQuery, is FastCommand.Calc, FastCommand.Help, FastCommand.Briefing, is FastCommand.Custom, is FastCommand.AboutMe,
         FastCommand.Screenshot, FastCommand.LockScreen, is FastCommand.RuntimeControl,
         -> TaskType.INSTANT
         else -> TaskType.PHONE
@@ -1392,7 +1460,7 @@ class JarvisService : Service() {
     }
 
     private fun needsUnlock(c: FastCommand) = when (c) {
-        is FastCommand.Volume, is FastCommand.Flashlight, is FastCommand.Media, is FastCommand.Ask, is FastCommand.ScheduleCall, is FastCommand.ScheduleTask, is FastCommand.Remind, FastCommand.ListScheduled, is FastCommand.LogWorkout, is FastCommand.WorkoutQuery, is FastCommand.Calc, FastCommand.Help, FastCommand.Briefing, is FastCommand.Custom,
+        is FastCommand.Volume, is FastCommand.Flashlight, is FastCommand.Media, is FastCommand.Ask, is FastCommand.ScheduleCall, is FastCommand.ScheduleTask, is FastCommand.Remind, FastCommand.ListScheduled, is FastCommand.LogWorkout, is FastCommand.WorkoutQuery, is FastCommand.Calc, FastCommand.Help, FastCommand.Briefing, is FastCommand.Custom, is FastCommand.AboutMe,
         -> false
         else -> true
     }
@@ -1572,6 +1640,7 @@ class JarvisService : Service() {
         voice.load { error ->
             if (destroyed || state != State.IDLE) return@load
             voice.wakeEnabled = settings.wakeWordEnabled
+            voice.googleWakeEnabled = settings.googleWake
             when {
                 error != null -> update(error)
                 !settings.wakeWordEnabled -> { voice.stop(); update("Ready. Tap the mic to talk.") }
@@ -1689,6 +1758,7 @@ class JarvisService : Service() {
         status = text
         // The pop-up stays for as long as anything is happening or the conversation is open.
         island { it.pinned = state != State.IDLE || sessionActive() }
+        voice.interruptListening = state == State.WORKING // so "stop" or "wait" ends a running task
         if (state == State.WORKING && !text.startsWith("Working on:")) island { it.status(text) }
         phase = when (state) {
             State.IDLE -> Phase.IDLE
@@ -1758,6 +1828,7 @@ class JarvisService : Service() {
         const val ACTION_STOP_TASK = "com.jarvis.assistant.STOP_TASK"
         const val ACTION_ENROLL = "com.jarvis.assistant.ENROLL"
         const val ACTION_TEST_GEMINI = "com.jarvis.assistant.TEST_GEMINI"
+        const val ACTION_TEST_GOOGLE_WAKE = "com.jarvis.assistant.TEST_GOOGLE_WAKE"
         const val ACTION_RUN_SCHEDULED_CALL = "com.jarvis.assistant.RUN_SCHEDULED_CALL"
         const val ACTION_ENROLL_CANCEL = "com.jarvis.assistant.ENROLL_CANCEL"
         const val ACTION_FORGET_VOICE = "com.jarvis.assistant.FORGET_VOICE"
